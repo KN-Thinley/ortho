@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { removeObject } from "@/lib/dal/audio";
 import { normalizeDz } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import type { EntryInput, PartOfSpeech, UpdateEntryInput } from "@/lib/entries/schemas";
@@ -116,8 +117,10 @@ export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<Acti
 }
 
 export async function deleteEntry(db: Db, formId: number): Promise<ActionResult> {
-  const { data, error } = await db.from("dialect_forms").delete().eq("id", formId).select("id");
+  const { data, error } = await db.from("dialect_forms").delete().eq("id", formId).select("id, audio_path");
   if (error) return entryFailure(error);
   if (!data.length) return fail("not_found", t("entries.errors.notEditable"));
+  // After the row is gone, storage RLS lets the owner remove the clip.
+  if (data[0].audio_path) await removeObject(db, data[0].audio_path);
   return ok(undefined);
 }

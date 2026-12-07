@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { attachAudio, prepareAudioUpload, removeAudio, signAudioUrls } from "@/lib/dal/audio";
 import { deleteEntry, submitEntry, suggestLexemes, updateEntry } from "@/lib/dal/entries";
 import type { EntryInput } from "@/lib/entries/schemas";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
@@ -39,7 +40,11 @@ afterAll(async () => {
   await db.from("dialect_forms").delete().in("created_by", users);
   await db.from("lexemes").delete().in("id", [...new Set((forms ?? []).map((f) => f.lexeme_id))]);
   await db.from("lexemes").delete().in("created_by", users);
-  for (const id of users) await db.auth.admin.deleteUser(id);
+  for (const id of users) {
+    const { data: objects } = await db.storage.from("audio").list(id);
+    if (objects?.length) await db.storage.from("audio").remove(objects.map((o) => `${id}/${o.name}`));
+    await db.auth.admin.deleteUser(id);
+  }
 });
 
 describe("submitEntry", () => {
@@ -128,5 +133,62 @@ describe("updateEntry / deleteEntry", () => {
     expect(await updateEntry(alice.client, { formId: b.data.formId, form: word() })).toMatchObject({ ok: true });
     const { data } = await db.from("dialect_forms").select("status, review_note").eq("id", b.data.formId).single();
     expect(data).toEqual({ status: "pending", review_note: null });
+  });
+});
+
+describe("audio", () => {
+  const clip = () => new Blob([new Uint8Array(2048)], { type: "audio/webm" });
+
+  async function newForm(user: Contributor) {
+    const r = await submitEntry(user.client, entry({ dz: word(), en: "audio" }));
+    if (!r.ok || r.data.status !== "created") throw new Error("setup");
+    return r.data.formId;
+  }
+
+  it("owner uploads, attaches and plays back; others can't read it while pending", async () => {
+    const formId = await newForm(alice);
+    const prepared = prepareAudioUpload(alice.id, formId, "audio/webm;codecs=opus");
+    if (!prepared.ok) throw new Error("prepare");
+    const { error } = await alice.client.storage.from("audio").upload(prepared.data.path, clip(), { contentType: "audio/webm" });
+    expect(error).toBeNull();
+
+    expect(await attachAudio(alice.client, alice.id, formId, prepared.data.path)).toEqual({ ok: true, data: undefined });
+    expect((await signAudioUrls(alice.client, [prepared.data.path])).get(prepared.data.path)).toMatch(/^http/);
+    expect((await signAudioUrls(bob.client, [prepared.data.path])).size).toBe(0);
+  });
+
+  it("refuses uploads into someone else's folder and paths that don't match the form", async () => {
+    const formId = await newForm(alice);
+    const { error } = await bob.client.storage.from("audio").upload(`${alice.id}/${formId}.webm`, clip(), { contentType: "audio/webm" });
+    expect(error).not.toBeNull();
+    expect(await attachAudio(alice.client, alice.id, formId, `${alice.id}/${formId + 1}.webm`)).toMatchObject({ ok: false });
+    expect(await attachAudio(alice.client, alice.id, formId, `${alice.id}/${formId}.webm`)).toMatchObject({
+      ok: false, // never uploaded
+    });
+  });
+
+  it("rejects non-audio and oversized files at the bucket", async () => {
+    const formId = await newForm(alice);
+    const big = new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: "audio/webm" });
+    const { error: sizeError } = await alice.client.storage.from("audio").upload(`${alice.id}/${formId}.webm`, big, { contentType: "audio/webm" });
+    expect(sizeError).not.toBeNull();
+    const { error: typeError } = await alice.client.storage
+      .from("audio")
+      .upload(`${alice.id}/${formId}.wav`, new Blob(["x"], { type: "text/plain" }), { contentType: "text/plain" });
+    expect(typeError).not.toBeNull();
+    expect(prepareAudioUpload(alice.id, formId, "video/mp4")).toMatchObject({ ok: false });
+  });
+
+  it("removing audio or deleting the entry removes the clip", async () => {
+    for (const how of ["remove", "delete"] as const) {
+      const formId = await newForm(alice);
+      const path = `${alice.id}/${formId}.webm`;
+      await alice.client.storage.from("audio").upload(path, clip(), { contentType: "audio/webm" });
+      expect((await attachAudio(alice.client, alice.id, formId, path)).ok).toBe(true);
+      const result = how === "remove" ? await removeAudio(alice.client, formId) : await deleteEntry(alice.client, formId);
+      expect(result.ok).toBe(true);
+      const { data } = await serviceClient().storage.from("audio").list(alice.id, { search: `${formId}.webm` });
+      expect(data?.map((o) => o.name)).not.toContain(`${formId}.webm`);
+    }
   });
 });

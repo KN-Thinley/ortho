@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { fail, failValidation, type ActionResult } from "@/lib/action-result";
+import { attachAudio, prepareAudioUpload, removeAudio } from "@/lib/dal/audio";
 import {
   deleteEntry,
   submitEntry,
@@ -52,6 +53,31 @@ export async function deleteEntryAction(formId: number): Promise<ActionResult> {
   if (!id.success) return fail("validation", t("common.error"));
 
   const result = await deleteEntry(await createClient(), id.data);
+  if (result.ok) revalidatePath(MY_ENTRIES);
+  return result;
+}
+
+export async function prepareAudioUploadAction(formId: number, mime: string): Promise<ActionResult<{ path: string }>> {
+  const me = await requireUser();
+  const id = formIdSchema.safeParse(formId);
+  if (!id.success || typeof mime !== "string") return fail("validation", t("common.error"));
+  return prepareAudioUpload(me.id, id.data, mime);
+}
+
+export async function attachAudioAction(formId: number, path: string): Promise<ActionResult> {
+  const me = await requireUser();
+  const id = formIdSchema.safeParse(formId);
+  if (!id.success || typeof path !== "string") return fail("validation", t("common.error"));
+  const result = await attachAudio(await createClient(), me.id, id.data, path);
+  if (result.ok) revalidatePath(MY_ENTRIES);
+  return result;
+}
+
+export async function removeAudioAction(formId: number): Promise<ActionResult> {
+  await requireUser();
+  const id = formIdSchema.safeParse(formId);
+  if (!id.success) return fail("validation", t("common.error"));
+  const result = await removeAudio(await createClient(), id.data);
   if (result.ok) revalidatePath(MY_ENTRIES);
   return result;
 }
