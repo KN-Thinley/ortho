@@ -118,6 +118,14 @@ export const en = {
   stats: {
     wordsCount: "{count} words",
   },
+  palette: {
+    toggle: "Dzongkha keyboard",
+    keySet: "Key set",
+    letters: "Letters",
+    vowels: "Vowels",
+    numbers: "Numbers",
+    delete: "Delete",
+  },
   entries: {
     myTitle: "My entries",
     newTitle: "Add a word",
