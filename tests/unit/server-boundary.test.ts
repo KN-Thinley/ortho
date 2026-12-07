@@ -35,8 +35,13 @@ describe("server-only boundary", () => {
     "%s imports no server-only module",
     (file) => {
       if (file.startsWith("(")) return;
+      // `import type` is erased at compile time, so it can't pull server code into the bundle.
       const src = readFileSync(file, "utf8");
-      for (const pattern of SERVER_ONLY) expect(src).not.toMatch(pattern);
+      const runtimeImports = [...src.matchAll(/^\s*(?:import|export)\b[\s\S]*?from\s*["'][^"']+["']|^\s*import\s*["'][^"']+["']/gm)]
+        .map((m) => m[0])
+        .filter((stmt) => !/^\s*(?:import|export)\s+type\b/.test(stmt))
+        .join("\n");
+      for (const pattern of SERVER_ONLY) expect(runtimeImports).not.toMatch(pattern);
     },
   );
 
