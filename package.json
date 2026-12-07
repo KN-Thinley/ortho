@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "supabase test db",
-    "db:types": "supabase gen types typescript --local --schema public > lib/supabase/database.types.ts.tmp && mv lib/supabase/database.types.ts.tmp lib/supabase/database.types.ts || (rm -f lib/supabase/database.types.ts.tmp; exit 1)",
+    "db:types": "supabase gen types typescript --schema public > lib/supabase/database.types.ts.tmp && mv lib/supabase/database.types.ts.tmp lib/supabase/database.types.ts || (rm -f lib/supabase/database.types.ts.tmp; exit 1)",
     "e2e": "playwright test"
   },
   "dependencies": {
