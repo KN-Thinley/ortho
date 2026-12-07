@@ -50,7 +50,7 @@ messages/ en.ts  index.ts
 public/   widget.js  widget-demo.html
 scripts/  bootstrap-admin.ts
 supabase/
-  config.toml
+  config.jsonc                  # CLI 3.x format; local ports moved to 553xx
   migrations/ 20261207000001_extensions_enums.sql … (one file per plan task)
   tests/      *.test.sql (pgTAP)
   bootstrap-admin.sql
@@ -159,7 +159,7 @@ create table public.rate_limits (
 
 | Function | Kind | Purpose |
 |---|---|---|
-| `normalize_dz(text) → text` | immutable | NFC, collapse whitespace, strip trailing `་ ། ༎ ཿ` and spaces |
+| `normalize_dz(text) → text` | immutable | NFC, collapse whitespace, map U+0F0C→`་`, drop ZWSP, strip trailing `་`, shad variants U+0F0D–U+0F12, U+0F14 and spaces (not `ཿ`, which occurs inside words) |
 | `normalize_en(text) → text` | immutable | `lower(btrim(regexp_replace(t,'\s+',' ','g')))` |
 | `set_norm_columns()` | trigger | fills `*_norm`, bumps `updated_at` |
 | `is_admin()`, `is_active_user()` | stable, security definer, `search_path=''` | reads `profiles` for `auth.uid()` |

@@ -35,10 +35,10 @@ describe("env parsing", () => {
   });
 
   it("never includes the secret in error messages", () => {
-    try {
-      parseServerEnv({ ...pub, NEXT_PUBLIC_SUPABASE_URL: "not a url", SUPABASE_SERVICE_ROLE_KEY: "TOPSECRET" });
-    } catch (e) {
-      expect(String(e)).not.toContain("TOPSECRET");
-    }
+    // Invalid secret (empty is fine to provoke) alongside a bad URL: message must not echo values.
+    const run = () =>
+      parseServerEnv({ ...pub, NEXT_PUBLIC_SUPABASE_URL: "TOPSECRET-not-a-url", SUPABASE_SERVICE_ROLE_KEY: "" });
+    expect(run).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
+    expect(run).not.toThrow(/TOPSECRET/);
   });
 });
