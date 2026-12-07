@@ -34,7 +34,9 @@ type SheetState =
 
 type Props = { users: UserRow[]; dialects: DialectDTO[]; currentUserId: string };
 
-export function UsersManager({ users, dialects, currentUserId }: Props) {
+export function UsersManager({ users, dialects: allDialects, currentUserId }: Props) {
+  // Only active dialects can be newly assigned; names resolve for all of them.
+  const dialects = allDialects.filter((d) => d.isActive);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [filter, setFilter] = useState<Filter>("all");
@@ -47,7 +49,7 @@ export function UsersManager({ users, dialects, currentUserId }: Props) {
       (filter === "all" || (filter === "active") === u.isActive) &&
       (!needle || u.displayName.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle)),
   );
-  const dialectName = new Map(dialects.map((d) => [d.id, d.nameEn]));
+  const dialectName = new Map(allDialects.map((d) => [d.id, d.nameEn]));
 
   return (
     <div className="flex flex-col gap-4">
@@ -367,6 +369,12 @@ function EditUserForm({
       />
       <RoleControl defaultRole={user.role} disabled={isSelf} />
       <DialectChips dialects={dialects} selected={user.dialectIds} />
+      {/* Assignments to inactive dialects aren't editable here; keep them so saving doesn't drop them. */}
+      {user.dialectIds
+        .filter((id) => !dialects.some((d) => d.id === id))
+        .map((id) => (
+          <input key={id} type="hidden" name="dialectIds" value={id} />
+        ))}
       <Button type="submit" size="lg" pending={pending} className="mt-1">
         {t("admin.users.editSubmit")}
       </Button>

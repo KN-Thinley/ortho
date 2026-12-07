@@ -106,6 +106,14 @@ describe("setUserActive", () => {
     expect(await canSignIn(target.email, target.password)).toBe("ok");
   });
 
+  it("deactivation ends the user's existing sessions", async () => {
+    const target = await signedInUser("contributor");
+    created.push(target.id);
+    expect((await setUserActive(clients, target.id, false)).ok).toBe(true);
+    const { error } = await target.client.auth.refreshSession();
+    expect(error).not.toBeNull();
+  });
+
   it("refuses to deactivate yourself and leaves your account untouched", async () => {
     const result = await setUserActive(clients, adminUser.id, false);
     expect(result).toMatchObject({ ok: false, error: { code: "forbidden" } });
@@ -125,6 +133,14 @@ describe("resetUserPassword", () => {
     expect(await canSignIn(target.email, result.data.tempPassword)).toBe("ok");
     const { data } = await serviceClient().from("profiles").select("must_change_password").eq("id", target.id).single();
     expect(data?.must_change_password).toBe(true);
+  });
+
+  it("ends the user's existing sessions", async () => {
+    const target = await signedInUser("contributor");
+    created.push(target.id);
+    expect((await resetUserPassword(clients, target.id)).ok).toBe(true);
+    const { error } = await target.client.auth.refreshSession();
+    expect(error?.code).toBe("refresh_token_not_found");
   });
 
   it("reports unknown users", async () => {

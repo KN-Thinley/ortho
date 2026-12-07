@@ -82,6 +82,16 @@ describe("env parsing", () => {
     ).toBe("https://ortho.example.bt");
   });
 
+  it("requires NEXT_PUBLIC_SITE_URL in production unless a Vercel URL is set", () => {
+    const { NEXT_PUBLIC_SITE_URL: _omit, ...rest } = pub;
+    void _omit;
+    expect(() => parsePublicEnv({ ...rest, NODE_ENV: "production" })).toThrow(/NEXT_PUBLIC_SITE_URL/);
+    expect(
+      parsePublicEnv({ ...rest, NODE_ENV: "production", NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: "o.example.bt" })
+        .NEXT_PUBLIC_SITE_URL,
+    ).toBe("https://o.example.bt");
+  });
+
   it("defaults EMBED_ALLOWED_ORIGINS to an empty list", () => {
     expect(parseServerEnv({ ...pub, SUPABASE_SERVICE_ROLE_KEY: "s" }).EMBED_ALLOWED_ORIGINS).toEqual([]);
   });

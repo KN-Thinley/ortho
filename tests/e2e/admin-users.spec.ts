@@ -105,15 +105,45 @@ test.describe("admin user management", () => {
   });
 
   test("an admin can't deactivate themselves or drop their own admin role", async ({ page }) => {
-    const admin = await createTestUser({ role: "admin", name: "Solo Admin" });
+    const name = `Solo ${Math.random().toString(36).slice(2, 7)}`;
+    const admin = await createTestUser({ role: "admin", name });
     cleanup.push(admin.id);
     await signInReady(page, admin);
     await page.goto("/admin/users");
-    await page.getByRole("button", { name: "Actions for Solo Admin" }).click();
+    await page.getByRole("button", { name: `Actions for ${name}` }).click();
     await expect(page.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
     await page.getByRole("button", { name: "Edit" }).click();
-    const edit = page.getByRole("dialog", { name: "Edit Solo Admin" });
+    const edit = page.getByRole("dialog", { name: `Edit ${name}` });
     await expect(edit.getByText("You can’t remove your own admin role.")).toBeVisible();
     await expect(edit.getByRole("radio")).toHaveCount(0);
+  });
+
+  test("saving an edit keeps assignments to inactive dialects", async ({ page }) => {
+    const db = adminClient();
+    const code = `x${Math.random().toString(36).replace(/[^a-z]/g, "").slice(0, 6)}`;
+    const { data: dialect, error } = await db
+      .from("dialects")
+      .insert({ code, name_en: `Retired ${code}`, name_dz: "\u0F40", is_active: false })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const name = `Keeper ${code}`;
+    const admin = await createTestUser({ role: "admin", name: `Admin ${code}` });
+    const target = await createTestUser({ name });
+    cleanup.push(admin.id, target.id);
+    try {
+      await db.from("contributor_dialects").insert({ user_id: target.id, dialect_id: dialect.id });
+      await signInReady(page, admin);
+      await page.goto("/admin/users");
+      await page.getByRole("button", { name: `Actions for ${name}` }).click();
+      await page.getByRole("button", { name: "Edit" }).click();
+      await page.getByRole("dialog", { name: `Edit ${name}` }).getByRole("button", { name: "Save changes" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const { data } = await db.from("contributor_dialects").select("dialect_id").eq("user_id", target.id);
+      expect(data?.map((r) => r.dialect_id)).toContain(dialect.id);
+    } finally {
+      await db.from("contributor_dialects").delete().eq("dialect_id", dialect.id);
+      await db.from("dialects").delete().eq("id", dialect.id);
+    }
   });
 });

@@ -95,6 +95,7 @@ export const en = {
       done: "Done",
       saved: "Saved",
       errors: {
+        partialCreate: "The account couldn’t be set up and cleaning up failed. Check the user list before trying again.",
         nameRequired: "Enter a name.",
         nameTooLong: "Use 80 characters or fewer.",
         roleInvalid: "Choose a role.",

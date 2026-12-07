@@ -30,7 +30,7 @@ async function UsersContent() {
     listUsers({ actor: await createClient(), admin: createAdminClient() }),
     listDialects(),
   ]);
-  return <UsersManager users={users} dialects={dialects.filter((d) => d.isActive)} currentUserId={me.id} />;
+  return <UsersManager users={users} dialects={dialects} currentUserId={me.id} />;
 }
 
 function UsersSkeleton() {

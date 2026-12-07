@@ -10,7 +10,8 @@ const displayName = z
 const role = z.enum(["admin", "contributor"], { error: t("admin.users.errors.roleInvalid") });
 
 const dialectIds = z
-  .array(z.coerce.number().int().positive())
+  // smallint in Postgres.
+  .array(z.coerce.number().int().positive().max(32767, t("admin.users.errors.dialectUnknown")))
   .default([])
   .transform((ids) => [...new Set(ids)]);
 

@@ -74,4 +74,9 @@ describe("updateUserSchema", () => {
       updateUserSchema.safeParse({ userId: "nope", displayName: "A", role: "contributor", dialectIds: [] }).success,
     ).toBe(false);
   });
+  it("rejects dialect ids outside smallint range as a field error", () => {
+    const r = createUserSchema.safeParse({ displayName: "A", email: "a@x.bt", role: "contributor", dialectIds: ["40000"] });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0].path[0]).toBe("dialectIds");
+  });
 });

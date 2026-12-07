@@ -64,8 +64,11 @@ function withDefaults(raw: RawEnv): RawEnv & { supabaseKey?: string } {
   return {
     ...raw,
     supabaseKey: raw.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || raw.NEXT_PUBLIC_SUPABASE_ANON_KEY || undefined,
+    // Fall back to localhost only outside production, so a misconfigured
+    // deploy fails fast instead of handing out localhost embed URLs.
     NEXT_PUBLIC_SITE_URL:
-      raw.NEXT_PUBLIC_SITE_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000"),
+      raw.NEXT_PUBLIC_SITE_URL ||
+      (vercelHost ? `https://${vercelHost}` : raw.NODE_ENV === "production" ? undefined : "http://localhost:3000"),
   };
 }
 
@@ -83,5 +86,6 @@ export function publicEnv(): PublicEnv {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL,
+    NODE_ENV: process.env.NODE_ENV,
   });
 }

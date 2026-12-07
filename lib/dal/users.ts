@@ -113,7 +113,11 @@ export async function createUserAccount(
   });
   if (rpcError) {
     // Don't leave a half-configured account behind.
-    await admin.auth.admin.deleteUser(userId);
+    const { error: cleanupError } = await admin.auth.admin.deleteUser(userId);
+    if (cleanupError) {
+      console.error("createUserAccount: rollback failed; orphaned auth user", userId, cleanupError.code);
+      return fail("server", t("admin.users.errors.partialCreate"));
+    }
     return rpcFailure(rpcError, t("admin.users.errors.selfRole"));
   }
   return ok({ userId, tempPassword });
@@ -143,7 +147,8 @@ export async function setUserActive(
     ban_duration: active ? "none" : BAN_FOREVER,
   });
   if (banError) {
-    await actor.rpc("admin_set_user_active", { p_user: userId, p_active: !active });
+    const { error: revertError } = await actor.rpc("admin_set_user_active", { p_user: userId, p_active: !active });
+    if (revertError) console.error("setUserActive: revert failed; profile and Auth ban disagree", userId, revertError.code);
     return fail("server", t("common.error"));
   }
   return ok(undefined);
@@ -168,8 +173,13 @@ export async function resetUserPassword(
   const tempPassword = generateTempPassword();
   const { error } = await admin.auth.admin.updateUserById(userId, { password: tempPassword });
   if (error) {
-    await actor.from("profiles").update({ must_change_password: before.must_change_password }).eq("id", userId);
+    const { error: revertError } = await actor
+      .from("profiles")
+      .update({ must_change_password: before.must_change_password })
+      .eq("id", userId);
+    if (revertError) console.error("resetUserPassword: flag revert failed", userId, revertError.code);
     return fail("server", t("common.error"));
   }
+  // GoTrue revokes the user's refresh tokens on a password change.
   return ok({ tempPassword });
 }

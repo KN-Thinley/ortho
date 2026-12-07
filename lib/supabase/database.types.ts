@@ -155,6 +155,9 @@ isOneToOne: false
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"lock_admins":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "normalize_dz":
 { Args: { "t": string }; Returns: string
                            },
