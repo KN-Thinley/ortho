@@ -60,6 +60,7 @@ export const en = {
       filterActive: "Active",
       filterInactive: "Inactive",
       empty: "No users yet.",
+      resultsCount: "{count} shown",
       noMatches: "No users match “{query}”.",
       name: "Name",
       email: "Email",

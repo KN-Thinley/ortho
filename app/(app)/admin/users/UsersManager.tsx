@@ -78,7 +78,7 @@ export function UsersManager({ users, dialects, currentUserId }: Props) {
       </div>
 
       <p className="sr-only" aria-live="polite">
-        {visible.length} {t("admin.users.title").toLowerCase()}
+        {t("admin.users.resultsCount", { count: visible.length })}
       </p>
 
       {visible.length === 0 ? (
