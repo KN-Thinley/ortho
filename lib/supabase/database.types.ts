@@ -137,7 +137,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "can_write_dialect":
+            "admin_set_user_active":
+{ Args: { "p_active": boolean,"p_user": string }; Returns: undefined
+                           },
+"admin_update_user":
+{ Args: { "p_dialect_ids": (number)[],"p_display_name": string,"p_role": Database["public"]['Enums']["user_role"],"p_user": string }; Returns: undefined
+                           },
+"can_write_dialect":
 { Args: { "p_dialect_id": number }; Returns: boolean
                            },
 "complete_password_change":
