@@ -29,6 +29,13 @@ import { t } from "@/messages";
 type FormStatus = Database["public"]["Enums"]["form_status"];
 
 const MY_ENTRIES = "/entries";
+const ADD_WORD = "/entries/new";
+
+/** Both pages list my entries; drop their cached copies after a change. */
+function refreshMyEntries() {
+  revalidatePath(MY_ENTRIES);
+  revalidatePath(ADD_WORD);
+}
 
 /** Existing entries with these spellings, for the "already exists" warning; null if the check failed. */
 export async function checkFormsAction(dialectId: number, forms: string[]): Promise<FormMatch[] | null> {
@@ -70,7 +77,7 @@ export async function createEntriesAction(dialectId: number, rows: unknown[]): P
         ? outcome
         : { ok: false, fieldErrors: outcome.error === "exists" ? { form: [t("entries.errors.exists")] } : { _row: [t("entries.errors.rowInvalid")] } };
     });
-    if (saved.data.some((o) => o.ok)) revalidatePath(MY_ENTRIES);
+    if (saved.data.some((o) => o.ok)) refreshMyEntries();
   }
   return ok(results);
 }
@@ -83,7 +90,7 @@ export async function updateEntryRowAction(formId: number, row: unknown): Promis
   const parsed = entryRowSchema.safeParse(row);
   if (!parsed.success) return failValidation(parsed.error, t("common.checkForm"));
   const result = await updateEntryRow(await createClient(), id.data, parsed.data);
-  if (result.ok) revalidatePath(MY_ENTRIES);
+  if (result.ok) refreshMyEntries();
   return result;
 }
 
@@ -93,7 +100,7 @@ export async function updateEntryAction(_prev: ActionResult | null, formData: Fo
   if (!parsed.success) return failValidation(parsed.error, t("common.checkForm"));
 
   const result = await updateEntry(await createClient(), parsed.data);
-  if (result.ok) revalidatePath(MY_ENTRIES);
+  if (result.ok) refreshMyEntries();
   return result;
 }
 
@@ -103,7 +110,7 @@ export async function deleteEntryAction(formId: number): Promise<ActionResult> {
   if (!id.success) return fail("validation", t("common.error"));
 
   const result = await deleteEntry(await createClient(), id.data);
-  if (result.ok) revalidatePath(MY_ENTRIES);
+  if (result.ok) refreshMyEntries();
   return result;
 }
 
@@ -119,7 +126,7 @@ export async function attachAudioAction(formId: number, path: string): Promise<A
   const id = formIdSchema.safeParse(formId);
   if (!id.success || typeof path !== "string") return fail("validation", t("common.error"));
   const result = await attachAudio(await createClient(), me.id, id.data, path);
-  if (result.ok) revalidatePath(MY_ENTRIES);
+  if (result.ok) refreshMyEntries();
   return result;
 }
 
@@ -128,6 +135,6 @@ export async function removeAudioAction(formId: number): Promise<ActionResult> {
   const id = formIdSchema.safeParse(formId);
   if (!id.success) return fail("validation", t("common.error"));
   const result = await removeAudio(await createClient(), id.data);
-  if (result.ok) revalidatePath(MY_ENTRIES);
+  if (result.ok) refreshMyEntries();
   return result;
 }

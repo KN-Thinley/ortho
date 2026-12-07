@@ -102,6 +102,32 @@ test("a typed word saves itself, gets a number, stays editable, and is listed un
   await expect(rows.nth(1).getByLabel(`English, No. ${no}`)).toHaveValue("e2e first, edited");
 });
 
+test("words I saved are in the table when I come back, by the tab or a refresh", async ({ page }) => {
+  await gotoTable(page);
+  // Visit once so the router has a copy of the page from before the save.
+  await page.getByRole("link", { name: "Dashboard" }).first().click();
+  await expect(page).toHaveURL(/dashboard/);
+  await page.getByRole("link", { name: "Add word" }).first().click();
+  await expect(page).toHaveURL(/entries\/new/);
+  const { entry_no: no } = await (async () => {
+    await cell(page, "Dzongkha", "new row").fill(word());
+    const form = word();
+    await cell(page, "Tshangla", "new row").fill(form);
+    await cell(page, "English", "new row").fill("e2e come back");
+    return savedEntry(form);
+  })();
+  await expect(cell(page, "English", `No. ${no}`)).toHaveValue("e2e come back");
+
+  await page.getByRole("link", { name: "Dashboard" }).first().click();
+  await expect(page).toHaveURL(/dashboard/);
+  await page.getByRole("link", { name: "Add word" }).first().click();
+  await expect(page).toHaveURL(/entries\/new/);
+  await expect(cell(page, "English", `No. ${no}`)).toHaveValue("e2e come back");
+
+  await page.reload();
+  await expect(cell(page, "English", `No. ${no}`)).toHaveValue("e2e come back");
+});
+
 test("rows that aren't valid aren't saved, and say why once you leave them", async ({ page }) => {
   await gotoTable(page);
   await cell(page, "Dzongkha", "new row").fill("water");
