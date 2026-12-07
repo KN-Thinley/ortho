@@ -13,6 +13,10 @@ describe("safeNextPath", () => {
     ["javascript:alert(1)", "/dashboard"],
     ["/login", "/dashboard"],
     ["/change-password", "/dashboard"],
+    ["/\t/evil.example", "/dashboard"], // browsers strip tab/CR/LF → //evil.example
+    ["/\n/evil.example", "/dashboard"],
+    ["/%09/evil.example", "/%09/evil.example"], // percent-encoded stays a same-origin path
+    ["/dashboard?dialect=3#top", "/dashboard?dialect=3#top"],
   ])("%j → %s", (input, expected) => {
     expect(safeNextPath(input)).toBe(expected);
   });

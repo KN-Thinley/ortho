@@ -32,7 +32,10 @@ async function requireRole(need: Requirement): Promise<SessionUser> {
     case "ok":
       return user!;
     case "login":
-      redirect("/login");
+      // proxy.ts already sent session-less visitors to /login, so reaching here
+      // means a session whose profile is inactive (RLS hides it). Clear the
+      // session first, or proxy.ts would bounce /login straight back here.
+      redirect("/auth/signout?reason=inactive");
     case "change_password":
       redirect("/change-password");
     case "not_found":

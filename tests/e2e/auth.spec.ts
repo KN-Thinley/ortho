@@ -63,4 +63,43 @@ test.describe("authentication", () => {
     await signIn(page, user.email, user.password);
     await expect(page).toHaveURL(/localhost:3100\/dashboard$/);
   });
+
+  test("a user deactivated while signed in is signed out on the next page load (no redirect loop)", async ({ page }) => {
+    await adminClient().from("profiles").update({ must_change_password: false }).eq("id", user.id);
+    await gotoLogin(page);
+    await signIn(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    // The JWT still says is_active=true; only the database knows.
+    await adminClient().from("profiles").update({ is_active: false }).eq("id", user.id);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login\?reason=inactive$/);
+    await expect(page.getByText("This account has been deactivated.", { exact: false })).toBeVisible();
+
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);
+  });
+
+  test("a password reset while signed in sends the user to change it (no redirect loop)", async ({ page }) => {
+    await adminClient().from("profiles").update({ must_change_password: false }).eq("id", user.id);
+    await gotoLogin(page);
+    await signIn(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    await adminClient().from("profiles").update({ must_change_password: true }).eq("id", user.id);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/change-password$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Choose your password");
+  });
+
+  test("the query string survives the trip through sign-in", async ({ page }) => {
+    await adminClient().from("profiles").update({ must_change_password: false }).eq("id", user.id);
+    await page.goto("/dashboard?tab=week");
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%3Ftab%3Dweek$/);
+    await page.waitForFunction(() =>
+      Object.keys(document.querySelector("input[name=email]") ?? {}).some((k) => k.startsWith("__react")),
+    );
+    await signIn(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/dashboard\?tab=week$/);
+  });
 });

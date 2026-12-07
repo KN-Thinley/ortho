@@ -31,10 +31,25 @@ describe("routeDecision", () => {
     expect(routeDecision("/change-password", must)).toBe("next");
   });
 
-  it("sends signed-in users from / and the auth pages to the dashboard", () => {
+  it("sends signed-in users from / and /login to the dashboard", () => {
     expect(routeDecision("/", ok)).toEqual({ redirect: "/dashboard" });
     expect(routeDecision("/login", ok)).toEqual({ redirect: "/dashboard" });
-    expect(routeDecision("/change-password", ok)).toEqual({ redirect: "/dashboard" });
+  });
+
+  it("lets signed-in users reach /change-password even if claims say no change is needed (claims can be stale)", () => {
+    expect(routeDecision("/change-password", ok)).toBe("next");
+  });
+
+  it("keeps the query string in ?next=", () => {
+    expect(routeDecision("/dashboard", null, "?dialect=3")).toEqual({
+      redirect: "/login?next=%2Fdashboard%3Fdialect%3D3",
+    });
+  });
+
+  it("lets anyone reach the sign-out handler", () => {
+    expect(routeDecision("/auth/signout", null)).toBe("next");
+    expect(routeDecision("/auth/signout", { ...ok, mustChangePassword: true })).toBe("next");
+    expect(routeDecision("/auth/signout", { ...ok, isActive: false })).toBe("next");
   });
 
   it("lets signed-in users through elsewhere (admin checks happen in the DAL)", () => {

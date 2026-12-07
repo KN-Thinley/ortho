@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(10);
+select plan(11);
 
 create temp table t_ids (name text primary key, uid uuid);
 insert into t_ids values ('u', pg_temp.make_user('dorji@example.bt'));
@@ -22,6 +22,13 @@ values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticate
         'pema@example.bt', '{"display_name": "  "}', now(), now());
 select is((select display_name from public.profiles p join auth.users u using (id) where u.email = 'pema@example.bt'),
   'pema', 'blank display_name falls back to email local part');
+
+-- an over-long display name is trimmed rather than failing the whole signup
+insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
+        'long@example.bt', jsonb_build_object('display_name', repeat('x', 120)), now(), now());
+select is((select char_length(display_name) from public.profiles p join auth.users u using (id) where u.email = 'long@example.bt'),
+  80, 'long display_name is trimmed to 80 characters');
 
 update public.profiles set is_active = false, role = 'admin' where id = (select uid from t_ids where name = 'u');
 select is(

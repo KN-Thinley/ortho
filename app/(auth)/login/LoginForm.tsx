@@ -8,7 +8,9 @@ import type { ActionResult } from "@/lib/action-result";
 import { t } from "@/messages";
 import { signIn } from "./actions";
 
-export function LoginForm({ next, inactive = false }: { next?: string; inactive?: boolean }) {
+export type LoginReason = "inactive" | "password-changed";
+
+export function LoginForm({ next, reason }: { next?: string; reason?: LoginReason }) {
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(signIn, null, "/login");
   const error = state && !state.ok ? state.error : null;
   // Controlled so React's post-action form reset keeps the email (the password clears).
@@ -16,7 +18,8 @@ export function LoginForm({ next, inactive = false }: { next?: string; inactive?
 
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      {inactive && !error && <Notice tone="error">{t("auth.errors.inactive")}</Notice>}
+      {reason === "inactive" && !error && <Notice tone="error">{t("auth.errors.inactive")}</Notice>}
+      {reason === "password-changed" && !error && <Notice tone="success">{t("auth.passwordChanged")}</Notice>}
       {error && !error.fieldErrors && <Notice tone="error">{error.message}</Notice>}
       {next && <input type="hidden" name="next" value={next} />}
       <Field

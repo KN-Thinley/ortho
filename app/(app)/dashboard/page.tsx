@@ -17,7 +17,9 @@ export default function DashboardPage() {
 
 async function DashboardContent() {
   const user = await requireUser();
-  const dialects = (await listDialects()).filter((d) => user.role === "admin" || user.dialectIds.includes(d.id));
+  const dialects = (await listDialects()).filter(
+    (d) => d.isActive && (user.role === "admin" || user.dialectIds.includes(d.id)),
+  );
 
   return (
     <div className="flex flex-col gap-6">

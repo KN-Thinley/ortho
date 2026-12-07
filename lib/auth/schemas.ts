@@ -20,9 +20,20 @@ export const changePasswordSchema = z
 const DEFAULT_NEXT = "/dashboard";
 const AUTH_PAGES = new Set(["/login", "/change-password"]);
 
-/** Only same-origin relative paths; anything else falls back to the dashboard. */
+/**
+ * Only same-origin relative paths; anything else falls back to the dashboard.
+ * Control characters and backslashes are rejected outright because browsers
+ * strip or reinterpret them (e.g. "/\t/evil.example" becomes "//evil.example").
+ */
 export function safeNextPath(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return DEFAULT_NEXT;
-  const path = next.split(/[?#]/)[0];
-  return AUTH_PAGES.has(path) ? DEFAULT_NEXT : next;
+  if (!next || !next.startsWith("/") || /[\x00-\x1F\x7F\\]/.test(next)) return DEFAULT_NEXT;
+  const base = "http://app.invalid";
+  let url: URL;
+  try {
+    url = new URL(next, base);
+  } catch {
+    return DEFAULT_NEXT;
+  }
+  if (url.origin !== base || AUTH_PAGES.has(url.pathname)) return DEFAULT_NEXT;
+  return url.pathname + url.search + url.hash;
 }

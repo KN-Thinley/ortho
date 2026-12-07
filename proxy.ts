@@ -28,7 +28,7 @@ export async function proxy(request: NextRequest) {
 
   // getClaims() verifies the JWT and refreshes an expired session (via setAll).
   const { data } = await supabase.auth.getClaims();
-  const decision = routeDecision(request.nextUrl.pathname, toRouteClaims(data?.claims));
+  const decision = routeDecision(request.nextUrl.pathname, toRouteClaims(data?.claims), request.nextUrl.search);
   if (decision === "next") return response;
 
   // Carry refreshed auth cookies and no-cache headers over to the redirect.

@@ -19,11 +19,15 @@ export async function signIn(_prev: ActionResult | null, formData: FormData): Pr
   }
 
   // RLS hides an inactive user's own profile, so null means deactivated.
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("must_change_password")
     .eq("id", data.user.id)
     .maybeSingle();
+  if (profileError) {
+    await supabase.auth.signOut();
+    return fail("server", t("common.error"));
+  }
   if (!profile) {
     await supabase.auth.signOut();
     return fail("forbidden", t("auth.errors.inactive"));

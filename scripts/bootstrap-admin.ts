@@ -43,6 +43,12 @@ async function main() {
     process.exit(1);
   }
 
+  const name = (argValue("--name") ?? email.split("@")[0]).trim();
+  if (name.length < 1 || name.length > 80) {
+    console.error("--name must be 1–80 characters.");
+    process.exit(1);
+  }
+
   const admin = createClient<Database>(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
   let userId = await findUserIdByEmail(admin, email);
@@ -53,13 +59,18 @@ async function main() {
       email,
       password: tempPassword,
       email_confirm: true,
-      user_metadata: { display_name: argValue("--name") ?? email.split("@")[0] },
+      user_metadata: { display_name: name },
     });
     if (error) throw error;
     userId = data.user.id;
   }
 
-  const { error: profileError } = await admin.from("profiles").update({ role: "admin", is_active: true }).eq("id", userId);
+  // Upsert: accounts created before the migrations ran have no profile row yet.
+  const { data: existing, error: readError } = await admin.from("profiles").select("id").eq("id", userId).maybeSingle();
+  if (readError) throw readError;
+  const { error: profileError } = existing
+    ? await admin.from("profiles").update({ role: "admin", is_active: true }).eq("id", userId)
+    : await admin.from("profiles").insert({ id: userId, display_name: name, role: "admin", is_active: true });
   if (profileError) throw profileError;
 
   const { data: dialects, error: dialectError } = await admin.from("dialects").select("id").eq("is_active", true);

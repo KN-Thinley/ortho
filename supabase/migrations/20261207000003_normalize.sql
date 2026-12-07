@@ -10,7 +10,7 @@ as $$
     btrim(
       regexp_replace(
         normalize(replace(replace(t, E'\u0F0C', E'\u0F0B'), E'\u200B', ''), NFC),
-        '[\t\n\v\f\r    -     　﻿]+', ' ', 'g'),
+        '[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+', ' ', 'g'),
       ' '),
     '[\u0F0B\u0F0D-\u0F12\u0F14 ]+$', '')
 $$;
@@ -22,7 +22,7 @@ as $$
   select lower(btrim(
     regexp_replace(
       normalize(t, NFC),
-      '[\t\n\v\f\r    -     　﻿]+', ' ', 'g'),
+      '[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+', ' ', 'g'),
     ' '))
 $$;
 

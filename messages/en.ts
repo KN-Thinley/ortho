@@ -28,6 +28,7 @@ export const en = {
     changeSubtitle: "You signed in with a temporary password. Choose your own to continue.",
     savePassword: "Save password",
     passwordHint: "At least {min} characters. A short phrase is easy to remember.",
+    passwordChanged: "Your password was changed. Sign in with your new password.",
     errors: {
       invalidCredentials: "Incorrect email or password.",
       inactive: "This account has been deactivated. Contact an administrator.",

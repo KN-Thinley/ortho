@@ -10,14 +10,23 @@ export type RouteClaims = {
 export type RouteDecision = "next" | { redirect: string };
 
 const LOGIN = "/login";
+const SIGN_OUT = "/auth/signout";
 const CHANGE_PASSWORD = "/change-password";
 const HOME = "/dashboard";
 
-export function routeDecision(path: string, claims: RouteClaims | null): RouteDecision {
+/**
+ * @param path   request pathname (used for matching)
+ * @param claims flags from the JWT; may be up to one token lifetime stale
+ * @param search request query string, preserved in ?next=
+ */
+export function routeDecision(path: string, claims: RouteClaims | null, search = ""): RouteDecision {
+  // Always reachable: it clears whatever session exists.
+  if (path === SIGN_OUT) return "next";
+
   if (!claims) {
     if (path === LOGIN) return "next";
     if (path === "/" || path === CHANGE_PASSWORD) return { redirect: LOGIN };
-    return { redirect: `${LOGIN}?next=${encodeURIComponent(path)}` };
+    return { redirect: `${LOGIN}?next=${encodeURIComponent(path + search)}` };
   }
 
   if (claims.isActive === false) {
@@ -28,7 +37,9 @@ export function routeDecision(path: string, claims: RouteClaims | null): RouteDe
     return path === CHANGE_PASSWORD ? "next" : { redirect: CHANGE_PASSWORD };
   }
 
-  if (path === "/" || path === LOGIN || path === CHANGE_PASSWORD) return { redirect: HOME };
+  // /change-password stays reachable: the DAL may require it (stale claims)
+  // and redirecting away from it here would loop.
+  if (path === "/" || path === LOGIN) return { redirect: HOME };
   return "next";
 }
 

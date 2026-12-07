@@ -29,10 +29,14 @@ export async function changePassword(_prev: ActionResult | null, formData: FormD
     return fail("server", t("common.error"));
   }
 
+  // The password is now changed. If clearing the flag or refreshing the JWT
+  // fails, retrying here would hit "same password", so sign out instead and
+  // let the user sign in with the new password.
   const { error: rpcError } = await supabase.rpc("complete_password_change");
-  if (rpcError) return fail("server", t("common.error"));
+  if (rpcError) redirect("/auth/signout?reason=password-changed");
 
   // Fetch a fresh JWT so proxy.ts sees the cleared must_change_password claim.
-  await supabase.auth.refreshSession();
+  const { error: refreshError } = await supabase.auth.refreshSession();
+  if (refreshError) redirect("/auth/signout?reason=password-changed");
   redirect("/dashboard");
 }

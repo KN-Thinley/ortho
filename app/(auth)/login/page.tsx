@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card } from "@/components/ui/Card";
 import { t } from "@/messages";
-import { LoginForm } from "./LoginForm";
+import { LoginForm, type LoginReason } from "./LoginForm";
 
 export const metadata: Metadata = { title: t("auth.signIn") };
 
 async function LoginFormFromParams({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
   const params = await searchParams;
   const next = typeof params.next === "string" ? params.next : undefined;
-  return <LoginForm next={next} inactive={params.reason === "inactive"} />;
+  const reason =
+    params.reason === "inactive" || params.reason === "password-changed" ? (params.reason as LoginReason) : undefined;
+  return <LoginForm next={next} reason={reason} />;
 }
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
