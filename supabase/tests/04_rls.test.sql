@@ -20,7 +20,7 @@ create function pg_temp.rid(n text) returns bigint language sql as $$ select id 
 grant execute on function pg_temp.uid(text), pg_temp.rid(text) to public;
 
 insert into public.lexemes (dz, en, created_by) values ('ཁ་ཁ', 'mouth', pg_temp.uid('a'));
-insert into ids (name, id) select 'lex', id from public.lexemes;
+insert into ids (name, id) select 'lex', id from public.lexemes where created_by = pg_temp.uid('a') and en = 'mouth';
 
 insert into public.dialect_forms (lexeme_id, dialect_id, form, status, review_note, created_by)
 select pg_temp.rid('lex'), d.id, v.form, v.status::public.form_status, v.note, pg_temp.uid(v.owner)
@@ -33,7 +33,7 @@ where d.code = 'tsj';
 insert into ids (name, id)
 select 'f_' || owner_status, id from (
   select id, (case created_by when pg_temp.uid('a') then 'a' else 'b' end) || '_' || status as owner_status
-  from public.dialect_forms) s;
+  from public.dialect_forms where lexeme_id = pg_temp.rid('lex')) s;
 
 -- ---------- anon ----------
 select pg_temp.login_anon();

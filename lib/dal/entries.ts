@@ -124,3 +124,43 @@ export async function deleteEntry(db: Db, formId: number): Promise<ActionResult>
   if (data[0].audio_path) await removeObject(db, data[0].audio_path);
   return ok(undefined);
 }
+
+export type MyEntry = {
+  id: number;
+  form: string;
+  region: string | null;
+  status: FormStatus;
+  reviewNote: string | null;
+  audioPath: string | null;
+  createdAt: string;
+  dialectName: string;
+  dz: string;
+  en: string;
+  partOfSpeech: PartOfSpeech | null;
+};
+
+const MY_ENTRIES_LIMIT = 500;
+
+/** The user's own forms, newest first. */
+export async function listMyEntries(db: Db, userId: string): Promise<MyEntry[]> {
+  const { data, error } = await db
+    .from("dialect_forms")
+    .select("id, form, region, status, review_note, audio_path, created_at, dialects(name_en), lexemes(dz, en, part_of_speech)")
+    .eq("created_by", userId)
+    .order("created_at", { ascending: false })
+    .limit(MY_ENTRIES_LIMIT);
+  if (error) throw error;
+  return data.map((f) => ({
+    id: f.id,
+    form: f.form,
+    region: f.region,
+    status: f.status,
+    reviewNote: f.review_note,
+    audioPath: f.audio_path,
+    createdAt: f.created_at,
+    dialectName: f.dialects.name_en,
+    dz: f.lexemes.dz,
+    en: f.lexemes.en,
+    partOfSpeech: f.lexemes.part_of_speech,
+  }));
+}

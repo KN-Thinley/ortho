@@ -22,7 +22,7 @@ export function CheckboxChips({
           <label
             key={o.value}
             className={cx(
-              "flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-fill px-4 text-[0.9375rem] select-none",
+              "relative flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-fill px-4 text-[0.9375rem] select-none",
               "transition-[background-color,transform] duration-150 active:scale-[0.97]",
               "has-checked:bg-accent-soft has-checked:text-accent has-[:focus-visible]:shadow-[var(--focus-ring)]",
             )}

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachAudio, prepareAudioUpload, removeAudio, signAudioUrls } from "@/lib/dal/audio";
-import { deleteEntry, submitEntry, suggestLexemes, updateEntry } from "@/lib/dal/entries";
+import { deleteEntry, listMyEntries, submitEntry, suggestLexemes, updateEntry } from "@/lib/dal/entries";
 import type { EntryInput } from "@/lib/entries/schemas";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
 
@@ -190,5 +190,27 @@ describe("audio", () => {
       const { data } = await serviceClient().storage.from("audio").list(alice.id, { search: `${formId}.webm` });
       expect(data?.map((o) => o.name)).not.toContain(`${formId}.webm`);
     }
+  });
+});
+
+describe("listMyEntries", () => {
+  it("lists only my forms, newest first, with lexeme, dialect and review note", async () => {
+    const first = await submitEntry(bob.client, entry({ dz: word(), en: "first" }));
+    const second = await submitEntry(bob.client, entry({ dz: word(), en: "second" }));
+    if (!first.ok || first.data.status !== "created" || !second.ok || second.data.status !== "created") throw new Error("setup");
+    const firstId = first.data.formId;
+    const secondId = second.data.formId;
+    await serviceClient().from("dialect_forms").update({ status: "rejected", review_note: "Spelling" }).eq("id", firstId);
+
+    const mine = await listMyEntries(bob.client, bob.id);
+    const ids = mine.map((e) => e.id);
+    expect(ids.indexOf(secondId)).toBeLessThan(ids.indexOf(firstId));
+    expect(mine.find((e) => e.id === firstId)).toMatchObject({
+      en: "first",
+      status: "rejected",
+      reviewNote: "Spelling",
+      dialectName: "Tshangla",
+    });
+    expect((await listMyEntries(alice.client, alice.id)).map((e) => e.id)).not.toContain(firstId);
   });
 });
