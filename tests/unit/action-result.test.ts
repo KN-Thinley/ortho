@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fail, ok } from "@/lib/action-result";
+import { fail, failValidation, ok } from "@/lib/action-result";
 
 describe("ActionResult helpers", () => {
   it("wraps data in a success result", () => {
@@ -15,5 +15,28 @@ describe("ActionResult helpers", () => {
 
   it("omits fieldErrors when not given", () => {
     expect(fail("forbidden", "Nope")).toEqual({ ok: false, error: { code: "forbidden", message: "Nope" } });
+  });
+});
+
+describe("failValidation", () => {
+  it("groups issues by dotted path", () => {
+    const result = failValidation(
+      {
+        issues: [
+          { path: ["email"], message: "Bad email" },
+          { path: ["email"], message: "Too long" },
+          { path: [], message: "Form-level" },
+        ],
+      },
+      "Check the form",
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "validation",
+        message: "Check the form",
+        fieldErrors: { email: ["Bad email", "Too long"], _form: ["Form-level"] },
+      },
+    });
   });
 });

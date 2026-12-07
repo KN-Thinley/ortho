@@ -25,3 +25,16 @@ export function fail<T = never>(
 ): ActionResult<T> {
   return { ok: false, error: fieldErrors ? { code, message, fieldErrors } : { code, message } };
 }
+
+/** Field errors from a failed Zod parse, as a validation failure. */
+export function failValidation<T = never>(
+  error: { issues: { path: PropertyKey[]; message: string }[] },
+  message: string,
+): ActionResult<T> {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.map(String).join(".") || "_form";
+    (fieldErrors[key] ??= []).push(issue.message);
+  }
+  return fail("validation", message, fieldErrors);
+}
