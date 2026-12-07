@@ -149,6 +149,11 @@ isOneToOne: false
 "complete_password_change":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"find_duplicates":
+{ Args: { "p_dialect_id": number,"p_dz": string,"p_form": string }; Returns: {
+              "dz": string,"en": string,"form": string,"is_mine": boolean,"lexeme_id": number,"region": string,"status": Database["public"]['Enums']["form_status"]
+            }[]
+                           },
 "is_active_user":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -163,6 +168,9 @@ isOneToOne: false
                            },
 "normalize_en":
 { Args: { "t": string }; Returns: string
+                           },
+"submit_entry":
+{ Args: { "p_dialect_id": number,"p_dz"?: string,"p_en"?: string,"p_form": string,"p_lexeme_id"?: number,"p_part_of_speech"?: Database["public"]['Enums']["part_of_speech"],"p_region"?: string }; Returns: number
                            }
           }
           Enums: {
