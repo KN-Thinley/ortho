@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { parsePublicEnv, parseServerEnv } from "@/lib/env";
 
 const pub = {
-  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:55321",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_x",
   NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
 };
 
 describe("env parsing", () => {
   it("accepts a complete public env", () => {
-    expect(parsePublicEnv(pub).NEXT_PUBLIC_SUPABASE_URL).toBe("http://127.0.0.1:54321");
+    expect(parsePublicEnv(pub).NEXT_PUBLIC_SUPABASE_URL).toBe("http://127.0.0.1:55321");
   });
 
   it("names the missing variable without echoing values", () => {
