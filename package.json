@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:db": "supabase test db",
     "db:types": "supabase gen types typescript --schema public > lib/supabase/database.types.ts.tmp && mv lib/supabase/database.types.ts.tmp lib/supabase/database.types.ts || (rm -f lib/supabase/database.types.ts.tmp; exit 1)",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "test:integration": "vitest run --config vitest.integration.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
