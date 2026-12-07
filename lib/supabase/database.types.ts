@@ -143,6 +143,18 @@ isOneToOne: false
 "admin_update_user":
 { Args: { "p_dialect_ids": (number)[],"p_display_name": string,"p_role": Database["public"]['Enums']["user_role"],"p_user": string }; Returns: undefined
                            },
+"audio_form_id":
+{ Args: { "p_name": string }; Returns: number
+                           },
+"can_delete_audio":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
+"can_read_audio":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
+"can_write_audio":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
 "can_write_dialect":
 { Args: { "p_dialect_id": number }; Returns: boolean
                            },
@@ -163,11 +175,19 @@ isOneToOne: false
 "lock_admins":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"merge_lexemes":
+{ Args: { "p_source": number,"p_target": number }; Returns: {
+              "dropped": number,"moved": number
+            }[]
+                           },
 "normalize_dz":
 { Args: { "t": string }; Returns: string
                            },
 "normalize_en":
 { Args: { "t": string }; Returns: string
+                           },
+"review_form":
+{ Args: { "p_decision": Database["public"]['Enums']["form_status"],"p_form": number,"p_note"?: string }; Returns: undefined
                            },
 "submit_entry":
 { Args: { "p_dialect_id": number,"p_dz"?: string,"p_en"?: string,"p_form": string,"p_lexeme_id"?: number,"p_part_of_speech"?: Database["public"]['Enums']["part_of_speech"],"p_region"?: string }; Returns: number

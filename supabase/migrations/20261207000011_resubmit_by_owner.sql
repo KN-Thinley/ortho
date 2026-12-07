@@ -1,7 +1,8 @@
 -- Fix: an owner editing their own rejected form resubmits it (status back to
 -- pending, review fields cleared) whatever their role. Previously admins were
 -- skipped entirely, so an admin's own rejected entry stayed rejected after an
--- edit. An explicit review (status or review fields changed) is left alone.
+-- edit. Only a content edit (form, region or audio) resubmits: an explicit
+-- review (status or review fields changed) or an admin merge is left alone.
 
 create or replace function public.dialect_forms_guard() returns trigger
 language plpgsql set search_path = '' as $$
@@ -9,6 +10,9 @@ begin
   if tg_op = 'UPDATE'
      and old.status = 'rejected'
      and new.created_by = (select auth.uid())
+     and (new.form is distinct from old.form
+          or new.region is distinct from old.region
+          or new.audio_path is distinct from old.audio_path)
      and new.status is not distinct from old.status
      and new.review_note is not distinct from old.review_note
      and new.reviewed_by is not distinct from old.reviewed_by
