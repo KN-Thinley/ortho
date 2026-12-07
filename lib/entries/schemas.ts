@@ -18,7 +18,7 @@ export const PARTS_OF_SPEECH = [
 /** Empty form fields arrive as "" — treat them as absent. */
 const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 
-const dzText = z
+export const dzText = z
   .string({ error: t("entries.errors.required") })
   .trim()
   .min(1, t("entries.errors.required"))

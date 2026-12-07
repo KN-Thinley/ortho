@@ -8,6 +8,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "nav.dashboard", roles: ["admin", "contributor"] },
   { href: "/entries/new", label: "nav.addWord", roles: ["admin", "contributor"] },
   { href: "/entries", label: "nav.myEntries", roles: ["admin", "contributor"] },
+  { href: "/admin/review", label: "nav.review", roles: ["admin"] },
+  { href: "/admin/lexemes", label: "nav.lexemes", roles: ["admin"] },
   { href: "/admin/users", label: "nav.users", roles: ["admin"] },
 ];
 
