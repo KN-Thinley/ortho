@@ -14,6 +14,6 @@ export function t(key: MessageKey, vars?: Record<string, string | number>): stri
     .reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], dictionary) as string;
   if (!vars) return message;
   return message.replace(/\{(\w+)\}/g, (match, name: string) =>
-    name in vars ? String(vars[name]) : match,
+    Object.hasOwn(vars, name) ? String(vars[name]) : match,
   );
 }

@@ -159,8 +159,8 @@ create table public.rate_limits (
 
 | Function | Kind | Purpose |
 |---|---|---|
-| `normalize_dz(text) → text` | immutable | NFC, collapse whitespace, map U+0F0C→`་`, drop ZWSP, strip trailing `་`, shad variants U+0F0D–U+0F12, U+0F14 and spaces (not `ཿ`, which occurs inside words) |
-| `normalize_en(text) → text` | immutable | `lower(btrim(regexp_replace(t,'\s+',' ','g')))` |
+| `normalize_dz(text) → text` | immutable | in this order: map U+0F0C→U+0F0B, drop U+200B → NFC → collapse runs of the explicit whitespace class (`WS_CLASS` in `lib/dz/normalize.ts`) to one space + trim → strip trailing U+0F0B, U+0F0D–U+0F12, U+0F14, spaces (not `ཿ`, which occurs inside words) |
+| `normalize_en(text) → text` | immutable | NFC → collapse `WS_CLASS` whitespace + trim → `lower()` |
 | `set_norm_columns()` | trigger | fills `*_norm`, bumps `updated_at` |
 | `is_admin()`, `is_active_user()` | stable, security definer, `search_path=''` | reads `profiles` for `auth.uid()` |
 | `can_write_dialect(smallint)` | stable, security definer | active user + (admin or has a `contributor_dialects` row) |

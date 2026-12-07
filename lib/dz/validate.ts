@@ -6,8 +6,9 @@
 export const DZ_ALLOWED_PATTERN = "^[\\u0F00-\\u0FFF\\u200B ]+$";
 
 const allowed = new RegExp(DZ_ALLOWED_PATTERN, "u");
-// Tibetan letters, vowel signs and subjoined letters; a value needs at least one.
-const hasLetter = /[ཀ-ྼ]/u;
+// A value needs at least one base letter: om (U+0F00), consonants (U+0F40–U+0F6C)
+// or the head marks U+0F88–U+0F8C. Vowel signs and subjoined letters alone are not enough.
+const hasLetter = /[\u0F00\u0F40-\u0F6C\u0F88-\u0F8C]/u;
 
 export function isTibetanText(value: string): boolean {
   return allowed.test(value) && hasLetter.test(value);

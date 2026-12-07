@@ -11,7 +11,7 @@ describe("isTibetanText", () => {
     ["ཁ་ཁ", true],
     ["རྫོང་ཁ་", true],
     ["བཀྲ་ཤིས་ བདེ་ལེགས།", true], // space + shad allowed
-    [`${KA}​${KA}`, true], // zero-width space allowed
+    [`${KA}\u200B${KA}`, true], // zero-width space allowed
     ["dzongkha", false],
     ["ཁ་ a", false],
     ["ཁ1", false],
@@ -19,6 +19,11 @@ describe("isTibetanText", () => {
     ["   ", false],
     ["།", false], // punctuation only: no letter
     ["་ ། ", false],
+    ["\u0F72", false], // lone vowel sign: no base letter
+    ["\u0F71", false],
+    ["\u0F90", false], // lone subjoined letter
+    ["ཀ\u0F72", true],
+    ["ༀ", true], // om syllable
   ])("%j → %s", (input, expected) => {
     expect(isTibetanText(input)).toBe(expected);
   });
@@ -37,11 +42,11 @@ describe("normalizeDz", () => {
   });
 
   it("maps non-breaking tsheg (U+0F0C) to tsheg", () => {
-    expect(normalizeDz("ཁ༌ཁ")).toBe("ཁ་ཁ");
+    expect(normalizeDz("ཁ\u0F0Cཁ")).toBe("ཁ་ཁ");
   });
 
   it("collapses whitespace, removes zero-width space, trims", () => {
-    expect(normalizeDz("  ཁ་   ཁ​ ")).toBe("ཁ་ ཁ");
+    expect(normalizeDz("  ཁ་   ཁ\u200B ")).toBe("ཁ་ ཁ");
   });
 
   it("is NFC: decomposed and precomposed vowel sequences compare equal", () => {
@@ -49,6 +54,14 @@ describe("normalizeDz", () => {
     expect(normalizeDz("ཀཱི")).toBe(normalizeDz("ཀཱི"));
     // Canonical reordering of combining marks.
     expect(normalizeDz("ཀཱི")).toBe(normalizeDz("ཀཱི"));
+  });
+
+  it("removes a ZWSP between spaces the same as plain spaces", () => {
+    expect(normalizeDz("ཁ \u200B ཁ")).toBe("ཁ ཁ");
+  });
+
+  it("returns NFC even when removing a ZWSP brings marks together out of order", () => {
+    expect(normalizeDz("ཀ\u0F72\u200B\u0F71")).toBe(normalizeDz("ཀ\u0F71\u0F72"));
   });
 
   it("is idempotent", () => {

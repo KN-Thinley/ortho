@@ -1,13 +1,29 @@
 import { z } from "zod";
 
-const origin = z
-  .string()
-  .regex(/^https?:\/\/[^/\s]+$/, "must be an origin like https://example.org (no path)");
+const httpUrl = z.url({ protocol: /^https?$/ });
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** An exact https origin (http allowed only for localhost), as used in CSP frame-ancestors. */
+const origin = z.string().transform((raw, ctx) => {
+  const candidate = raw.replace(/\/$/, "");
+  let url: URL | null = null;
+  try {
+    url = new URL(candidate);
+  } catch {
+    // reported below
+  }
+  const httpsOrLocal = url && (url.protocol === "https:" || (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname)));
+  if (!url || !httpsOrLocal || url.origin !== candidate) {
+    ctx.addIssue({ code: "custom", message: "must be an https origin like https://example.org (no path)" });
+    return z.NEVER;
+  }
+  return url.origin;
+});
 
 const publicSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z.url(),
+  NEXT_PUBLIC_SUPABASE_URL: httpUrl,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
-  NEXT_PUBLIC_SITE_URL: z.url(),
+  NEXT_PUBLIC_SITE_URL: httpUrl.transform((v) => v.replace(/\/+$/, "")),
 });
 
 const serverSchema = publicSchema.extend({

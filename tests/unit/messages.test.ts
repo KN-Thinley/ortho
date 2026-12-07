@@ -13,4 +13,9 @@ describe("t()", () => {
   it("leaves unknown placeholders visible rather than dropping them", () => {
     expect(t("stats.wordsCount", {})).toBe("{count} words");
   });
+
+  it("ignores inherited properties when interpolating", () => {
+    const vars = Object.create({ count: 99 }) as Record<string, number>;
+    expect(t("stats.wordsCount", vars)).toBe("{count} words");
+  });
 });

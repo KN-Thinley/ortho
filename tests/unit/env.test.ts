@@ -30,6 +30,31 @@ describe("env parsing", () => {
     ).toThrow(/EMBED_ALLOWED_ORIGINS/);
   });
 
+  it("rejects non-http(s) URLs", () => {
+    expect(() => parsePublicEnv({ ...pub, NEXT_PUBLIC_SITE_URL: "localhost:3000" })).toThrow(/NEXT_PUBLIC_SITE_URL/);
+    expect(() => parsePublicEnv({ ...pub, NEXT_PUBLIC_SUPABASE_URL: "javascript:alert(1)" })).toThrow(
+      /NEXT_PUBLIC_SUPABASE_URL/,
+    );
+  });
+
+  it("strips a trailing slash from NEXT_PUBLIC_SITE_URL", () => {
+    expect(parsePublicEnv({ ...pub, NEXT_PUBLIC_SITE_URL: "https://x.bt/" }).NEXT_PUBLIC_SITE_URL).toBe("https://x.bt");
+  });
+
+  it("accepts a trailing slash on embed origins and rejects CSP injection and plain http", () => {
+    const base = { ...pub, SUPABASE_SERVICE_ROLE_KEY: "s" };
+    expect(parseServerEnv({ ...base, EMBED_ALLOWED_ORIGINS: "https://a.bt/" }).EMBED_ALLOWED_ORIGINS).toEqual([
+      "https://a.bt",
+    ]);
+    expect(() => parseServerEnv({ ...base, EMBED_ALLOWED_ORIGINS: "https://a.bt;script-src *" })).toThrow(
+      /EMBED_ALLOWED_ORIGINS/,
+    );
+    expect(() => parseServerEnv({ ...base, EMBED_ALLOWED_ORIGINS: "http://a.bt" })).toThrow(/EMBED_ALLOWED_ORIGINS/);
+    expect(
+      parseServerEnv({ ...base, EMBED_ALLOWED_ORIGINS: "http://localhost:5173" }).EMBED_ALLOWED_ORIGINS,
+    ).toEqual(["http://localhost:5173"]);
+  });
+
   it("defaults EMBED_ALLOWED_ORIGINS to an empty list", () => {
     expect(parseServerEnv({ ...pub, SUPABASE_SERVICE_ROLE_KEY: "s" }).EMBED_ALLOWED_ORIGINS).toEqual([]);
   });
