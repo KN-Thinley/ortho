@@ -37,7 +37,7 @@ select 'f_' || owner_status, id from (
 
 -- ---------- anon ----------
 select pg_temp.login_anon();
-select is((select count(*)::int from public.dialects), 2, 'anon: can read dialects');
+select is((select count(*)::int from public.dialects where code in ('tsj', 'brk')), 2, 'anon: can read dialects');
 select is((select count(*)::int from public.lexemes), 0, 'anon: cannot read lexemes');
 select is((select count(*)::int from public.dialect_forms), 0, 'anon: cannot read forms');
 select is((select count(*)::int from public.profiles), 0, 'anon: cannot read profiles');
@@ -50,8 +50,8 @@ reset role;
 select pg_temp.login(pg_temp.uid('a'));
 select is((select count(*)::int from public.profiles), 1, 'A: sees only own profile');
 select is((select count(*)::int from public.contributor_dialects), 1, 'A: sees only own dialect rows');
-select is((select count(*)::int from public.lexemes), 1, 'A: sees lexemes');
-select is((select count(*)::int from public.dialect_forms), 3, 'A: sees own forms, not B''s pending one');
+select is((select count(*)::int from public.lexemes where id = pg_temp.rid('lex')), 1, 'A: sees lexemes');
+select is((select count(*)::int from public.dialect_forms where lexeme_id = pg_temp.rid('lex')), 3, 'A: sees own forms, not B''s pending one');
 
 select lives_ok($$ insert into public.lexemes (dz, en) values ('ཀ', 'new') $$, 'A: can add a lexeme');
 select throws_ok($$ insert into public.lexemes (dz, en, created_by) values ('ཀ', 'spoof', pg_temp.uid('b')) $$,
@@ -114,7 +114,7 @@ select pg_temp.login(pg_temp.uid('nodialect'));
 select throws_ok($$ insert into public.dialect_forms (lexeme_id, dialect_id, form)
   values (pg_temp.rid('lex'), (select id from public.dialects where code = 'tsj'), 'ཏ') $$,
   '42501', null, 'no-dialect contributor: cannot submit forms');
-select is((select count(*)::int from public.lexemes), 2, 'no-dialect contributor: can still read lexemes');
+select is((select count(*)::int from public.lexemes where created_by = pg_temp.uid('a')), 2, 'no-dialect contributor: can still read lexemes');
 reset role;
 
 -- ---------- inactive contributor ----------
@@ -129,9 +129,9 @@ reset role;
 
 -- ---------- admin ----------
 select pg_temp.login(pg_temp.uid('admin'));
-select is((select count(*)::int from public.profiles), 5, 'admin: sees all profiles');
+select is((select count(*)::int from public.profiles where id in (select uid from ids)), 5, 'admin: sees all fixture profiles');
 -- 4 fixtures + A's new form - A's deleted pending form = 4
-select is((select count(*)::int from public.dialect_forms), 4, 'admin: sees all forms');
+select is((select count(*)::int from public.dialect_forms where lexeme_id = pg_temp.rid('lex')), 4, 'admin: sees all forms');
 select ok(exists(select 1 from public.dialect_forms where id = pg_temp.rid('f_b_pending')), 'admin: sees B''s pending form');
 select lives_ok($$ update public.lexemes set part_of_speech = 'noun' where id = pg_temp.rid('lex') $$, 'admin: can edit lexemes');
 select lives_ok($$ update public.dialect_forms set status = 'approved' where id = pg_temp.rid('f_b_pending') $$, 'admin: can approve');
