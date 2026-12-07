@@ -358,6 +358,19 @@ export type Database = {
           idx: number;
         }[];
       };
+      update_entry: {
+        Args: {
+          p_dz: string;
+          p_en?: string;
+          p_form: string;
+          p_form_id: number;
+          p_note?: string;
+        };
+        Returns: {
+          entry_no: number;
+          status: Database["public"]["Enums"]["form_status"];
+        }[];
+      };
     };
     Enums: {
       form_status: "pending" | "approved" | "rejected";

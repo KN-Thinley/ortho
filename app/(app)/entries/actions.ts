@@ -3,18 +3,30 @@
 import { revalidatePath } from "next/cache";
 import { fail, failValidation, ok, type ActionResult } from "@/lib/action-result";
 import { attachAudio, prepareAudioUpload, removeAudio } from "@/lib/dal/audio";
-import { deleteEntry, findFormMatches, submitEntries, updateEntry, type FormMatch, type RowOutcome } from "@/lib/dal/entries";
+import {
+  deleteEntry,
+  findFormMatches,
+  submitEntries,
+  updateEntry,
+  updateEntryRow,
+  type FormMatch,
+  type RowOutcome,
+} from "@/lib/dal/entries";
 import { requireUser } from "@/lib/dal/session";
 import {
   dialectIdSchema,
   entryFormValues,
+  entryRowSchema,
   formIdSchema,
   MAX_ROWS,
   updateEntrySchema,
   validateEntryRows,
 } from "@/lib/entries/schemas";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/lib/supabase/database.types";
 import { t } from "@/messages";
+
+type FormStatus = Database["public"]["Enums"]["form_status"];
 
 const MY_ENTRIES = "/entries";
 
@@ -61,6 +73,18 @@ export async function createEntriesAction(dialectId: number, rows: unknown[]): P
     if (saved.data.some((o) => o.ok)) revalidatePath(MY_ENTRIES);
   }
   return ok(results);
+}
+
+/** Saves an edited row of the entry table. */
+export async function updateEntryRowAction(formId: number, row: unknown): Promise<ActionResult<{ status: FormStatus }>> {
+  await requireUser();
+  const id = formIdSchema.safeParse(formId);
+  if (!id.success) return fail("validation", t("common.error"));
+  const parsed = entryRowSchema.safeParse(row);
+  if (!parsed.success) return failValidation(parsed.error, t("common.checkForm"));
+  const result = await updateEntryRow(await createClient(), id.data, parsed.data);
+  if (result.ok) revalidatePath(MY_ENTRIES);
+  return result;
 }
 
 export async function updateEntryAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card } from "@/components/ui/Card";
 import { listWritableDialects } from "@/lib/dal/dialects";
+import { listMyEntries } from "@/lib/dal/entries";
+import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/dal/session";
 import { t } from "@/messages";
 import { EntryTable } from "./EntryTable";
@@ -32,7 +34,8 @@ async function NewEntryContent() {
       </Card>
     );
   }
-  return <EntryTable dialects={dialects} />;
+  const entries = await listMyEntries(await createClient(), user.id);
+  return <EntryTable dialects={dialects} entries={entries} />;
 }
 
 function FormSkeleton() {

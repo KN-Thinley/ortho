@@ -72,6 +72,24 @@ export async function findFormMatches(db: Db, dialectId: number, forms: string[]
   }));
 }
 
+/**
+ * Owner edit of a row in the entry table (pending, or rejected → resubmitted).
+ * The entry moves to the word matching its Dzongkha + English; shared words
+ * are never edited. Returns the status afterwards.
+ */
+export async function updateEntryRow(db: Db, formId: number, row: EntryRow): Promise<ActionResult<{ status: FormStatus }>> {
+  const { data, error } = await db.rpc("update_entry", {
+    p_form_id: formId,
+    p_dz: row.dz,
+    p_form: row.form,
+    p_en: row.en,
+    p_note: row.note,
+  });
+  if (error?.code === "P0002") return fail("not_found", t("entries.errors.notEditable"));
+  if (error) return entryFailure(error);
+  return ok({ status: data[0].status });
+}
+
 /** Owner edit of a pending (or rejected → resubmitted) form. RLS decides. */
 export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<ActionResult> {
   const { data, error } = await db
@@ -95,6 +113,7 @@ export async function deleteEntry(db: Db, formId: number): Promise<ActionResult>
 
 export type MyEntry = {
   id: number;
+  dialectId: number;
   entryNo: number;
   form: string;
   region: string | null;
@@ -116,7 +135,7 @@ export async function listMyEntries(db: Db, userId: string): Promise<MyEntry[]> 
   const { data, error } = await db
     .from("dialect_forms")
     .select(
-      "id, entry_no, form, region, note, status, review_note, audio_path, created_at, dialects(name_en), lexemes(dz, en, part_of_speech)",
+      "id, dialect_id, entry_no, form, region, note, status, review_note, audio_path, created_at, dialects(name_en), lexemes(dz, en, part_of_speech)",
     )
     .eq("created_by", userId)
     .order("created_at", { ascending: false })
@@ -125,6 +144,7 @@ export async function listMyEntries(db: Db, userId: string): Promise<MyEntry[]> 
   if (error) throw error;
   return data.map((f) => ({
     id: f.id,
+    dialectId: f.dialect_id,
     entryNo: f.entry_no,
     form: f.form,
     region: f.region,

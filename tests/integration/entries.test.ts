@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachAudio, prepareAudioUpload, removeAudio, signAudioUrls } from "@/lib/dal/audio";
-import { deleteEntry, findFormMatches, listMyEntries, submitEntries, updateEntry } from "@/lib/dal/entries";
+import { deleteEntry, findFormMatches, listMyEntries, submitEntries, updateEntry, updateEntryRow } from "@/lib/dal/entries";
 import type { EntryRow } from "@/lib/entries/schemas";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
 
@@ -82,6 +82,40 @@ describe("findFormMatches", () => {
     const matches = await findFormMatches(bob.client, dialectId, [`${form}\u0F0D `, "not tibetan"]);
     expect(matches).toEqual([expect.objectContaining({ form, en: "stone", status: "pending", isMine: false })]);
     expect(await findFormMatches(bob.client, dialectId, [])).toEqual([]);
+  });
+});
+
+describe("updateEntryRow", () => {
+  it("edits every column of my entry until it's approved; the number stays", async () => {
+    const formId = await create(alice, { en: "edit-me" });
+    const { data: before } = await serviceClient().from("dialect_forms").select("entry_no").eq("id", formId).single();
+    const dz = word();
+    const form = word();
+    expect(await updateEntryRow(alice.client, formId, { dz, form, en: "edited", note: "adj" })).toEqual({ ok: true, data: { status: "pending" } });
+    const { data } = await serviceClient().from("dialect_forms").select("entry_no, form, note, lexemes(dz, en)").eq("id", formId).single();
+    expect(data).toEqual({ entry_no: before!.entry_no, form, note: "adj", lexemes: { dz, en: "edited" } });
+
+    expect(await updateEntryRow(bob.client, formId, { dz, form })).toMatchObject({ ok: false, error: { code: "not_found" } });
+    await serviceClient().from("dialect_forms").update({ status: "approved" }).eq("id", formId);
+    expect(await updateEntryRow(alice.client, formId, { dz, form })).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("a rejected entry is resubmitted by any edit", async () => {
+    const formId = await create(alice, { en: "fix-me" });
+    await serviceClient().from("dialect_forms").update({ status: "rejected", review_note: "vowel" }).eq("id", formId);
+    const result = await updateEntryRow(alice.client, formId, { dz: word(), form: word(), en: "fixed" });
+    expect(result).toEqual({ ok: true, data: { status: "pending" } });
+  });
+
+  it("refuses turning an entry into an exact copy of another", async () => {
+    const dz = word();
+    const form = word();
+    await create(alice, { dz, form, en: "copy" });
+    const other = await create(alice, { en: "other" });
+    expect(await updateEntryRow(alice.client, other, { dz, form, en: "copy" })).toMatchObject({
+      ok: false,
+      error: { code: "conflict", fieldErrors: { form: [expect.any(String)] } },
+    });
   });
 });
 

@@ -35,20 +35,35 @@ async function gotoHydrated(page: Page, path: string, selector: string) {
   );
 }
 
-const cell = (page: Page, column: string, n: number) => page.getByLabel(`${column}, row ${n}`, { exact: true });
+/** A cell by column and row name ("new row", or "No. 12"); the top one if several match. */
+const cell = (page: Page, column: string, row: string) => page.getByLabel(`${column}, ${row}`, { exact: true }).first();
 
 async function gotoTable(page: Page) {
   await gotoHydrated(page, "/entries/new", "table input");
 }
 
-/** Saves one word through the table. */
+/** The saved entry with this Tshangla spelling, once autosave has stored it. */
+async function savedEntry(form: string) {
+  let found: { id: number; entry_no: number; status: string } | null = null;
+  await expect
+    .poll(async () => {
+      const { data } = await adminClient().from("dialect_forms").select("id, entry_no, status").eq("created_by", user.id).eq("form", form);
+      found = data?.[0] ?? null;
+      return found;
+    })
+    .not.toBeNull();
+  return found!;
+}
+
+/** Types one word into the new row at the top and waits until it has saved itself. */
 async function addWord(page: Page, dz: string, en: string, form: string) {
   await gotoTable(page);
-  await cell(page, "Dzongkha", 1).fill(dz);
-  await cell(page, "Tshangla", 1).fill(form);
-  await cell(page, "English", 1).fill(en);
-  await page.getByRole("button", { name: "Save 1 row" }).click();
-  await expect(page.getByText(/^Saved as No\. \d+/)).toBeVisible();
+  await cell(page, "Dzongkha", "new row").fill(dz);
+  await cell(page, "Tshangla", "new row").fill(form);
+  await cell(page, "English", "new row").fill(en);
+  const entry = await savedEntry(form);
+  await expect(cell(page, "English", `No. ${entry.entry_no}`)).toHaveValue(en);
+  return entry;
 }
 
 /** A minimal .docx whose body is one table. */
@@ -61,51 +76,69 @@ function docxWithTable(rows: string[][]): Buffer {
   return Buffer.from(zipSync({ "word/document.xml": strToU8(xml) }));
 }
 
-test("type rows into the table: Enter moves down, repeats are flagged, saved rows get numbers", async ({ page }) => {
+test("a typed word saves itself, gets a number, stays editable, and is listed under the new row next time", async ({ page }) => {
   const form = word();
-  await gotoTable(page);
-  await cell(page, "Dzongkha", 1).fill(word());
-  await cell(page, "Tshangla", 1).fill(form);
-  await cell(page, "Tshangla", 1).press("Enter");
-  await expect(cell(page, "Tshangla", 2)).toBeFocused();
-  await cell(page, "Tshangla", 2).fill(`${form}\u0F0D`);
-  await cell(page, "Dzongkha", 2).fill(word());
-  await cell(page, "English", 2).fill("e2e second");
-  await cell(page, "Note", 2).fill("Noun");
-  await expect(page.getByText("Also in row 1")).toBeVisible();
-  await expect(page.getByText("Also in row 2")).toBeVisible();
+  const { entry_no: no } = await addWord(page, word(), "e2e first", form);
 
-  await page.getByRole("button", { name: "Save 2 rows" }).click();
-  await expect(page.getByText(/^Saved 2, numbered \d+ to \d+/)).toBeVisible();
-  const { data } = await adminClient().from("dialect_forms").select("entry_no, note").eq("created_by", user.id).order("entry_no");
-  expect(data!.map((r) => r.note)).toEqual([null, "Noun"]);
-  expect(data![1].entry_no).toBe(data![0].entry_no + 1);
+  // Edit it in place: saved again, still the same number.
+  await cell(page, "English", `No. ${no}`).fill("e2e first, edited");
+  await cell(page, "Note", `No. ${no}`).fill("Noun");
+  await expect
+    .poll(async () => (await adminClient().from("dialect_forms").select("note, lexemes(en)").eq("entry_no", no).eq("created_by", user.id).single()).data)
+    .toEqual({ note: "Noun", lexemes: { en: "e2e first, edited" } });
 
-  // The spelling is now in the dictionary: typing it again warns, with the number.
-  await cell(page, "Tshangla", 1).fill(form);
+  // Enter starts the next word in a new row at the top.
+  await cell(page, "Note", `No. ${no}`).press("Enter");
+  await expect(cell(page, "Dzongkha", "new row")).toBeFocused();
+  await cell(page, "Tshangla", "new row").fill(`${form}\u0F0D`);
   const warning = page.getByText("Already exists").locator("..");
-  await expect(warning).toContainText(`No. ${data![0].entry_no}`);
+  await expect(warning).toContainText(`No. ${no}`);
   await expect(warning).toContainText("yours");
+
+  // Next visit: a blank new row on top, my words below it.
+  await gotoTable(page);
+  const rows = page.locator("tbody > tr");
+  await expect(rows.nth(0).getByLabel("Dzongkha, new row")).toHaveValue("");
+  await expect(rows.nth(1).getByLabel(`English, No. ${no}`)).toHaveValue("e2e first, edited");
 });
 
-test("rows with errors stay in the table with their values; valid rows are saved", async ({ page }) => {
+test("rows that aren't valid aren't saved, and say why once you leave them", async ({ page }) => {
   await gotoTable(page);
-  await cell(page, "Dzongkha", 1).fill("water");
-  await cell(page, "English", 1).fill("e2e bad");
-  await cell(page, "Dzongkha", 2).fill(word());
-  await cell(page, "Tshangla", 2).fill(word());
-  await page.getByRole("button", { name: "Save 2 rows" }).click();
-  await expect(page.getByText(/^Saved as No\. \d+/)).toBeVisible();
-  await expect(page.getByText("1 row wasn’t saved.", { exact: false })).toBeVisible();
-  await expect(cell(page, "English", 1)).toHaveValue("e2e bad");
+  await cell(page, "Dzongkha", "new row").fill("water");
+  await cell(page, "English", "new row").fill("e2e bad");
+  await page.getByRole("heading", { name: "Add a word" }).click();
   await expect(page.getByText("Use Dzongkha script only.")).toBeVisible();
   await expect(page.getByText("Required.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Not saved yet" }).first()).toBeVisible();
+  const { count } = await adminClient().from("dialect_forms").select("id", { count: "exact", head: true }).eq("created_by", user.id);
+  expect(count).toBe(0);
 });
 
-test("import a .docx table into the rows, then save", async ({ page }) => {
+test("approved words are locked; sent-back words show the reason and are resubmitted by an edit; words can be deleted", async ({ page }) => {
+  const approved = await addWord(page, word(), "e2e approved", word());
+  const rejected = await addWord(page, word(), "e2e rejected", word());
+  const doomed = await addWord(page, word(), "e2e doomed", word());
+  const db = adminClient();
+  await db.from("dialect_forms").update({ status: "approved" }).eq("id", approved.id);
+  await db.from("dialect_forms").update({ status: "rejected", review_note: "Check the vowel" }).eq("id", rejected.id);
+
+  await gotoTable(page);
+  await expect(page.getByLabel(`English, No. ${approved.entry_no}`, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Approved. It can’t be changed." })).toBeVisible();
+  await expect(page.getByText("Check the vowel")).toBeVisible();
+
+  await cell(page, "Note", `No. ${rejected.entry_no}`).fill("fixed");
+  await expect.poll(async () => (await db.from("dialect_forms").select("status").eq("id", rejected.id).single()).data!.status).toBe("pending");
+
+  await page.getByRole("button", { name: `Delete No. ${doomed.entry_no}` }).click();
+  await page.getByRole("dialog", { name: "Delete this entry?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(cell(page, "English", `No. ${doomed.entry_no}`)).toHaveCount(0);
+  expect((await db.from("dialect_forms").select("id").eq("id", doomed.id)).data).toEqual([]);
+});
+
+test("importing a .docx adds the rows on top and saves them", async ({ page }) => {
   const [a, b] = [word(), word()];
   await gotoTable(page);
-  await cell(page, "Dzongkha", 1).fill(word()); // typed rows are kept
   await page.locator("input[type=file]").setInputFiles({
     name: "words.docx",
     mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -113,24 +146,20 @@ test("import a .docx table into the rows, then save", async ({ page }) => {
       ["Dzongkha", "Tshangla", "English", "Note"],
       [a, b, "e2e imported", "Noun"],
       [b, a, "", ""],
-      ["", "", "", ""],
+      [a, "", "no tshangla", ""],
     ]),
   });
-  await expect(page.getByText("Added 2 rows from words.docx", { exact: false })).toBeVisible();
-  await expect(cell(page, "Tshangla", 2)).toHaveValue(b);
-  await expect(cell(page, "Note", 2)).toHaveValue("Noun");
-  await page.getByRole("button", { name: "Remove row 1", exact: true }).click();
-  await page.getByRole("button", { name: "Save 2 rows" }).click();
-  await expect(page.getByText(/^Saved 2, numbered/)).toBeVisible();
+  await expect(page.getByText("Added and saved 2 rows from words.docx.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Required.")).toBeVisible();
+  const { data } = await adminClient().from("dialect_forms").select("note").eq("created_by", user.id);
+  expect(data).toHaveLength(2);
 
   await page.locator("input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
   await expect(page.getByText("Choose a Word file (.docx)", { exact: false })).toBeVisible();
 });
 
 test("my entries: see the reviewer's note, resubmit, delete; approved ones are locked", async ({ page }) => {
-  for (const en of ["e2e one", "e2e two", "e2e three"]) {
-    await addWord(page, word(), en, word());
-  }
+  for (const en of ["e2e one", "e2e two", "e2e three"]) await addWord(page, word(), en, word());
   const db = adminClient();
   const id = async (en: string) =>
     (await db.from("dialect_forms").select("id, lexemes!inner(en)").eq("created_by", user.id).eq("lexemes.en", en).single()).data!.id;
