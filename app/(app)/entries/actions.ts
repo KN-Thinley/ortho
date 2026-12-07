@@ -1,40 +1,62 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { fail, failValidation, type ActionResult } from "@/lib/action-result";
+import { fail, failValidation, ok, type ActionResult } from "@/lib/action-result";
 import { attachAudio, prepareAudioUpload, removeAudio } from "@/lib/dal/audio";
-import {
-  deleteEntry,
-  submitEntry,
-  suggestLexemes,
-  updateEntry,
-  type LexemeSuggestion,
-  type SubmitResult,
-} from "@/lib/dal/entries";
+import { deleteEntry, findFormMatches, submitEntries, updateEntry, type FormMatch, type RowOutcome } from "@/lib/dal/entries";
 import { requireUser } from "@/lib/dal/session";
-import { entryFormValues, entrySchema, formIdSchema, updateEntrySchema } from "@/lib/entries/schemas";
+import {
+  dialectIdSchema,
+  entryFormValues,
+  formIdSchema,
+  MAX_ROWS,
+  updateEntrySchema,
+  validateEntryRows,
+} from "@/lib/entries/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/messages";
 
 const MY_ENTRIES = "/entries";
 
-export async function suggestLexemesAction(query: string): Promise<LexemeSuggestion[]> {
+/** Existing entries with these spellings, for the "already exists" warning. */
+export async function checkFormsAction(dialectId: number, forms: string[]): Promise<FormMatch[]> {
   await requireUser();
-  if (typeof query !== "string" || query.length > 200) return [];
-  return suggestLexemes(await createClient(), query);
+  const dialect = dialectIdSchema.safeParse(dialectId);
+  if (!dialect.success || !Array.isArray(forms) || forms.length > MAX_ROWS) return [];
+  const spellings = forms.filter((f): f is string => typeof f === "string" && f.length <= 200);
+  try {
+    return await findFormMatches(await createClient(), dialect.data, spellings);
+  } catch {
+    return []; // a warning only: never block entry over it
+  }
 }
 
-export async function createEntryAction(
-  _prev: ActionResult<SubmitResult> | null,
-  formData: FormData,
-): Promise<ActionResult<SubmitResult>> {
-  await requireUser();
-  const parsed = entrySchema.safeParse(entryFormValues(formData));
-  if (!parsed.success) return failValidation(parsed.error, t("common.checkForm"));
+/** Per input row: field errors, or the save outcome. */
+export type RowResult = { ok: true; formId: number; entryNo: number } | { ok: false; fieldErrors: Record<string, string[]> };
 
-  const result = await submitEntry(await createClient(), parsed.data);
-  if (result.ok && result.data.status === "created") revalidatePath(MY_ENTRIES);
-  return result;
+/** Saves the rows that are valid; the rest come back with field errors. */
+export async function createEntriesAction(dialectId: number, rows: unknown[]): Promise<ActionResult<RowResult[]>> {
+  await requireUser();
+  const dialect = dialectIdSchema.safeParse(dialectId);
+  if (!dialect.success || !Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) {
+    return fail("validation", t("common.error"));
+  }
+
+  const { valid, invalid } = validateEntryRows(rows);
+  const results: RowResult[] = [];
+  invalid.forEach((fieldErrors, index) => (results[index] = { ok: false, fieldErrors }));
+
+  if (valid.length) {
+    const saved = await submitEntries(await createClient(), dialect.data, valid.map((v) => v.row));
+    if (!saved.ok) return saved;
+    saved.data.forEach((outcome: RowOutcome, i) => {
+      results[valid[i].index] = outcome.ok
+        ? outcome
+        : { ok: false, fieldErrors: outcome.error === "exists" ? { form: [t("entries.errors.exists")] } : { _row: [t("entries.errors.rowInvalid")] } };
+    });
+    if (saved.data.some((o) => o.ok)) revalidatePath(MY_ENTRIES);
+  }
+  return ok(results);
 }
 
 export async function updateEntryAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {

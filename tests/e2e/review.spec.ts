@@ -16,7 +16,8 @@ async function ready(page: Page, user: TestUser) {
 
 /**
  * A lexeme with one pending form by the contributor; returns ids. The *_norm
- * columns are filled by triggers; the generated insert types still ask for them.
+ * columns and entry_no are filled by triggers; the generated insert types
+ * still ask for them.
  */
 async function seed(en: string) {
   const db = adminClient();
@@ -29,7 +30,7 @@ async function seed(en: string) {
   if (error) throw error;
   const { data: form } = await db
     .from("dialect_forms")
-    .insert({ lexeme_id: lex.id, dialect_id: tsj!.id, form: word(), form_norm: "", created_by: contributor.id })
+    .insert({ lexeme_id: lex.id, dialect_id: tsj!.id, form: word(), form_norm: "", entry_no: 0, created_by: contributor.id })
     .select("id")
     .single();
   return { lexemeId: lex.id, formId: form!.id };

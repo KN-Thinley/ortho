@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Sheet } from "@/components/ui/Sheet";
 import { cx } from "@/lib/cx";
 import type { LexemeRow } from "@/lib/dal/review";
+import { wordName } from "@/lib/entries/word";
 import { PARTS_OF_SPEECH } from "@/lib/entries/schemas";
 import { t } from "@/messages";
 import { mergeLexemesAction, searchLexemesAction, updateLexemeAction } from "./actions";
@@ -53,7 +54,7 @@ export function LexemeManager({ rows, query, truncated }: { rows: LexemeRow[]; q
                     <span lang="dz" className="text-[1.125rem]">
                       {row.dz}
                     </span>{" "}
-                    <span className="text-label-2">· {row.en}</span>
+                    {row.en && <span className="text-label-2">· {row.en}</span>}
                   </p>
                   <p className="text-footnote text-label-3">
                     {row.partOfSpeech && `${t(`entries.pos_${row.partOfSpeech}`)} · `}
@@ -63,7 +64,7 @@ export function LexemeManager({ rows, query, truncated }: { rows: LexemeRow[]; q
                 <button
                   type="button"
                   onClick={() => setSheet({ kind: "actions", row })}
-                  aria-label={t("lexemes.actionsFor", { word: row.en })}
+                  aria-label={t("lexemes.actionsFor", { word: wordName(row) })}
                   className="grid size-11 shrink-0 place-items-center rounded-full text-accent transition-transform duration-150 hover:bg-fill active:scale-90"
                 >
                   <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor">
@@ -79,7 +80,7 @@ export function LexemeManager({ rows, query, truncated }: { rows: LexemeRow[]; q
       </div>
       {truncated && <p className="text-center text-footnote text-label-3">{t("lexemes.showing", { count: rows.length })}</p>}
 
-      <Sheet open={sheet.kind === "actions"} onClose={close} title={sheet.kind === "actions" ? sheet.row.en : ""}>
+      <Sheet open={sheet.kind === "actions"} onClose={close} title={sheet.kind === "actions" ? wordName(sheet.row) : ""}>
         {sheet.kind === "actions" && (
           <div className="flex flex-col gap-2">
             <Button variant="secondary" size="lg" onClick={() => setSheet({ kind: "edit", row: sheet.row })}>
@@ -98,7 +99,7 @@ export function LexemeManager({ rows, query, truncated }: { rows: LexemeRow[]; q
         open={sheet.kind === "merge"}
         onClose={close}
         title={t("lexemes.mergeTitle")}
-        description={sheet.kind === "merge" ? t("lexemes.mergeBody", { word: sheet.row.en }) : undefined}
+        description={sheet.kind === "merge" ? t("lexemes.mergeBody", { word: wordName(sheet.row) }) : undefined}
       >
         {sheet.kind === "merge" && (
           <MergePicker
@@ -134,7 +135,7 @@ function useUrlSearch(initial: string) {
 function EditLexemeForm({ row, onDone }: { row: LexemeRow; onDone: () => void }) {
   const [state, formAction, pending] = useActionState(updateLexemeAction, null);
   const [dz, setDz] = useState(row.dz);
-  const [en, setEn] = useState(row.en);
+  const [en, setEn] = useState(row.en ?? "");
   const [pos, setPos] = useState<string>(row.partOfSpeech ?? "");
   const errors = state && !state.ok ? state.error.fieldErrors : undefined;
 
@@ -216,7 +217,7 @@ function MergePicker({ source, onDone }: { source: LexemeRow; onDone: (message: 
             <label key={r.id} className="relative flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 has-checked:bg-accent-soft has-[:focus-visible]:shadow-[var(--focus-ring)]">
               <input type="radio" name="target" checked={target?.id === r.id} onChange={() => setTarget(r)} className="sr-only" />
               <span lang="dz">{r.dz}</span>
-              <span className="min-w-0 flex-1 truncate text-label-2">{r.en}</span>
+              <span className="min-w-0 flex-1 truncate text-label-2">{r.en ?? ""}</span>
               <span className="text-footnote text-label-3">{formCount(r.formCount)}</span>
             </label>
           ))}

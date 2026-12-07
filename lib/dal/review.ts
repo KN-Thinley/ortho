@@ -17,13 +17,15 @@ export const LEXEME_LIMIT = 50;
 
 export type ReviewItem = {
   id: number;
+  entryNo: number;
   form: string;
+  note: string | null;
   region: string | null;
   createdAt: string;
   audioPath: string | null;
   dialectName: string;
   dz: string;
-  en: string;
+  en: string | null;
   partOfSpeech: PartOfSpeech | null;
   contributor: string;
 };
@@ -33,7 +35,7 @@ export async function listPendingForms(db: Db): Promise<ReviewItem[]> {
   const { data, error } = await db
     .from("dialect_forms")
     .select(
-      "id, form, region, created_at, audio_path, dialects(name_en), lexemes(dz, en, part_of_speech), contributor:profiles!dialect_forms_created_by_fkey(display_name)",
+      "id, entry_no, form, note, region, created_at, audio_path, dialects(name_en), lexemes(dz, en, part_of_speech), contributor:profiles!dialect_forms_created_by_fkey(display_name)",
     )
     .eq("status", "pending")
     .order("created_at")
@@ -42,7 +44,9 @@ export async function listPendingForms(db: Db): Promise<ReviewItem[]> {
   if (error) throw error;
   return data.map((f) => ({
     id: f.id,
+    entryNo: f.entry_no,
     form: f.form,
+    note: f.note,
     region: f.region,
     createdAt: f.created_at,
     audioPath: f.audio_path,
@@ -78,7 +82,7 @@ export async function reviewForm(db: Db, input: ReviewInput): Promise<ActionResu
   return error ? adminFailure(error, t("review.errors.gone")) : ok(undefined);
 }
 
-export type LexemeRow = { id: number; dz: string; en: string; partOfSpeech: PartOfSpeech | null; formCount: number };
+export type LexemeRow = { id: number; dz: string; en: string | null; partOfSpeech: PartOfSpeech | null; formCount: number };
 
 /** Lexemes matching Dzongkha (prefix-insensitive substring) or English text. Admin view. */
 export async function searchLexemes(db: Db, query: string): Promise<LexemeRow[]> {
@@ -110,7 +114,7 @@ export async function searchLexemes(db: Db, query: string): Promise<LexemeRow[]>
 export async function updateLexeme(db: Db, input: LexemeInput): Promise<ActionResult> {
   const { data, error } = await db
     .from("lexemes")
-    .update({ dz: input.dz, en: input.en, part_of_speech: input.partOfSpeech ?? null })
+    .update({ dz: input.dz, en: input.en ?? null, part_of_speech: input.partOfSpeech ?? null })
     .eq("id", input.lexemeId)
     .select("id");
   if (error) return adminFailure(error, t("lexemes.errors.gone"));

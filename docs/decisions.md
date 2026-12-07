@@ -97,3 +97,27 @@ Dashboard → **Authentication → Sign In / Providers** → turn off **"Allow n
 - Superpowers (brainstorming, writing-plans, TDD, verification, code review) → the same steps are followed by hand. `/code-review` is used for review.
 - pstack architect and deslop → done by hand (only `setup-pstack` is installed).
 - appleui → `anthropic-skills:appleui` (installed).
+
+## Tabular word entry (2026-12-07, migration 13)
+
+The Add word page is a table in the layout contributors already use in Word:
+No. | Dzongkha | Tshangla | English | Note. A `.docx` with that table can be
+imported (read in the browser; headings matched in English or Dzongkha, order
+free, optional No. column ignored); imported rows land in the table to check
+before saving.
+
+- **No.**: every entry (`dialect_forms.entry_no`) gets a permanent running
+  number per dialect, allocated by trigger from `dialect_entry_counters`.
+  Never reused after a delete; failed rows in a batch use no number.
+- **English is optional.** `lexemes.en` is nullable; `en_norm` is `''` when
+  empty, so a Dzongkha word without English is still one lexeme.
+- **Note is free text** (`dialect_forms.note`, ≤ 200 chars), not mapped to
+  part of speech. `lexemes.part_of_speech` stays, edited by admins on Words.
+- **Repeated Tshangla spelling warns but doesn't block.** Each row shows
+  "Already exists" with the matching entries' No. (from `find_form_matches`,
+  which also sees others' pending entries but never who submitted), or "Also
+  in row N" for repeats within the table. Only an exact repeat (same word,
+  spelling and region) is refused.
+- Saving is per row (`submit_entries`): valid rows save, the rest stay in the
+  table with their errors. Region and audio are added afterwards from My
+  entries.

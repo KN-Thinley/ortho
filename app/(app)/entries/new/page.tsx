@@ -4,13 +4,13 @@ import { Card } from "@/components/ui/Card";
 import { listWritableDialects } from "@/lib/dal/dialects";
 import { requireUser } from "@/lib/dal/session";
 import { t } from "@/messages";
-import { EntryForm } from "./EntryForm";
+import { EntryTable } from "./EntryTable";
 
 export const metadata: Metadata = { title: t("entries.newTitle") };
 
 export default function NewEntryPage() {
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
       <header>
         <h1 className="text-title">{t("entries.newTitle")}</h1>
         <p className="mt-1 text-[0.9375rem] text-label-2">{t("entries.newSubtitle")}</p>
@@ -32,7 +32,7 @@ async function NewEntryContent() {
       </Card>
     );
   }
-  return <EntryForm dialects={dialects} />;
+  return <EntryTable dialects={dialects} />;
 }
 
 function FormSkeleton() {

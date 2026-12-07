@@ -21,7 +21,7 @@ export type ReviewInput = z.infer<typeof reviewSchema>;
 export const lexemeSchema = z.object({
   lexemeId: id,
   dz: dzText,
-  en: z.string().trim().min(1, t("entries.errors.required")).max(200, t("entries.errors.enTooLong")),
+  en: z.preprocess(blank, z.string().trim().max(200, t("entries.errors.enTooLong")).optional()),
   partOfSpeech: z.preprocess(blank, z.enum(PARTS_OF_SPEECH).optional()),
 });
 export type LexemeInput = z.infer<typeof lexemeSchema>;

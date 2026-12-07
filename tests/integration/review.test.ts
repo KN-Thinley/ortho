@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachAudio } from "@/lib/dal/audio";
-import { submitEntry } from "@/lib/dal/entries";
+import { submitEntries } from "@/lib/dal/entries";
 import { listPendingForms, mergeLexemes, reviewForm, searchLexemes, updateLexeme } from "@/lib/dal/review";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
 
@@ -14,10 +14,11 @@ let contributor: User;
 let dialectId: number;
 
 async function submit(en: string, dz = word()) {
-  const r = await submitEntry(contributor.client, { dialectId, dz, en: `${en}-${tag}`, form: word(), confirmDuplicate: true });
-  if (!r.ok || r.data.status !== "created") throw new Error("setup");
-  const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", r.data.formId).single();
-  return { formId: r.data.formId, lexemeId: data!.lexeme_id, dz };
+  const r = await submitEntries(contributor.client, dialectId, [{ dz, en: `${en}-${tag}`, form: word() }]);
+  if (!r.ok || !r.data[0].ok) throw new Error("setup");
+  const formId = r.data[0].formId;
+  const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", formId).single();
+  return { formId, lexemeId: data!.lexeme_id, dz };
 }
 
 beforeAll(async () => {
@@ -96,10 +97,11 @@ describe("lexemes", () => {
   it("a merge keeps the approved copy of a shared form and deletes the dropped copy's clip", async () => {
     const form = word();
     const make = async (en: string) => {
-      const r = await submitEntry(contributor.client, { dialectId, dz: word(), en: `${en}-${tag}`, form, confirmDuplicate: true });
-      if (!r.ok || r.data.status !== "created") throw new Error("setup");
-      const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", r.data.formId).single();
-      return { formId: r.data.formId, lexemeId: data!.lexeme_id };
+      const r = await submitEntries(contributor.client, dialectId, [{ dz: word(), en: `${en}-${tag}`, form }]);
+      if (!r.ok || !r.data[0].ok) throw new Error("setup");
+      const formId = r.data[0].formId;
+      const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", formId).single();
+      return { formId, lexemeId: data!.lexeme_id };
     };
     const source = await make("lex-clip-src");
     const target = await make("lex-clip-tgt");

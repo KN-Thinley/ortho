@@ -74,16 +74,42 @@ export type Database = {
           },
         ];
       };
+      dialect_entry_counters: {
+        Row: {
+          dialect_id: number;
+          last_no: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          dialect_id: number;
+          last_no: number;
+        };
+        Update: {
+          dialect_id?: number;
+          last_no?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "dialect_entry_counters_dialect_id_fkey";
+            columns: ["dialect_id"];
+            isOneToOne: true;
+            referencedRelation: "dialects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       dialect_forms: {
         Row: {
           audio_path: string | null;
           created_at: string;
           created_by: string;
           dialect_id: number;
+          entry_no: number;
           form: string;
           form_norm: string;
           id: number;
           lexeme_id: number;
+          note: string | null;
           region: string | null;
           review_note: string | null;
           reviewed_at: string | null;
@@ -97,10 +123,12 @@ export type Database = {
           created_at?: string;
           created_by?: string;
           dialect_id: number;
+          entry_no: number;
           form: string;
           form_norm: string;
           id?: never;
           lexeme_id: number;
+          note?: string | null;
           region?: string | null;
           review_note?: string | null;
           reviewed_at?: string | null;
@@ -113,10 +141,12 @@ export type Database = {
           created_at?: string;
           created_by?: string;
           dialect_id?: number;
+          entry_no?: number;
           form?: string;
           form_norm?: string;
           id?: never;
           lexeme_id?: number;
+          note?: string | null;
           region?: string | null;
           review_note?: string | null;
           reviewed_at?: string | null;
@@ -189,7 +219,7 @@ export type Database = {
           created_by: string;
           dz: string;
           dz_norm: string;
-          en: string;
+          en: string | null;
           en_norm: string;
           id: number;
           part_of_speech: Database["public"]["Enums"]["part_of_speech"] | null;
@@ -201,7 +231,7 @@ export type Database = {
           created_by?: string;
           dz: string;
           dz_norm: string;
-          en: string;
+          en?: string | null;
           en_norm: string;
           id?: never;
           part_of_speech?: Database["public"]["Enums"]["part_of_speech"] | null;
@@ -212,7 +242,7 @@ export type Database = {
           created_by?: string;
           dz?: string;
           dz_norm?: string;
-          en?: string;
+          en?: string | null;
           en_norm?: string;
           id?: never;
           part_of_speech?: Database["public"]["Enums"]["part_of_speech"] | null;
@@ -286,15 +316,15 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: undefined;
       };
-      find_duplicates: {
-        Args: { p_dialect_id: number; p_dz: string; p_form: string };
+      find_form_matches: {
+        Args: { p_dialect_id: number; p_forms: string[] };
         Returns: {
           dz: string;
           en: string;
+          entry_no: number;
           form: string;
+          form_norm: string;
           is_mine: boolean;
-          lexeme_id: number;
-          region: string;
           status: Database["public"]["Enums"]["form_status"];
         }[];
       };
@@ -319,17 +349,14 @@ export type Database = {
         };
         Returns: undefined;
       };
-      submit_entry: {
-        Args: {
-          p_dialect_id: number;
-          p_dz?: string;
-          p_en?: string;
-          p_form: string;
-          p_lexeme_id?: number;
-          p_part_of_speech?: Database["public"]["Enums"]["part_of_speech"];
-          p_region?: string;
-        };
-        Returns: number;
+      submit_entries: {
+        Args: { p_dialect_id: number; p_rows: Json };
+        Returns: {
+          entry_no: number;
+          error: string;
+          form_id: number;
+          idx: number;
+        }[];
       };
     };
     Enums: {

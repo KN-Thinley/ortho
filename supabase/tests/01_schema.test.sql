@@ -8,7 +8,7 @@ select enum_has_labels('public', 'part_of_speech',
   array['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'particle', 'numeral', 'other']);
 
 select tables_are('public',
-  array['dialects', 'profiles', 'contributor_dialects', 'lexemes', 'dialect_forms', 'audit_log'],
+  array['dialects', 'profiles', 'contributor_dialects', 'lexemes', 'dialect_forms', 'audit_log', 'dialect_entry_counters'],
   'expected public tables');
 
 select is(

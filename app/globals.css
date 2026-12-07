@@ -22,6 +22,8 @@
   --accent-soft: rgb(180 73 10 / 0.1);
   --danger: #c4001a;
   --danger-soft: rgb(196 0 26 / 0.08);
+  --warning: #8a5300; /* amber dark enough for text on white (6.4:1) */
+  --warning-soft: rgb(255 159 10 / 0.14);
   --success: #1f7a37;
   --success-soft: rgb(31 122 55 / 0.1);
   --material: rgb(249 249 249 / 0.72);
@@ -50,6 +52,8 @@
     --accent-soft: rgb(255 159 10 / 0.16);
     --danger: #ff6961;
     --danger-soft: rgb(255 69 58 / 0.16);
+    --warning: #ffd426;
+    --warning-soft: rgb(255 214 10 / 0.14);
     --success: #30d158;
     --success-soft: rgb(48 209 88 / 0.16);
     --material: rgb(29 29 31 / 0.72);
@@ -89,6 +93,8 @@
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-material: var(--material);

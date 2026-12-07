@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextArea } from "@/components/ui/TextArea";
+import { WordGloss } from "@/components/entries/WordGloss";
 import type { ReviewItem } from "@/lib/dal/review";
+import { wordName } from "@/lib/entries/word";
 import { formatDate } from "@/lib/format";
 import { t } from "@/messages";
 import { approveAction, rejectAction } from "./actions";
@@ -42,11 +44,13 @@ export function ReviewQueue({ items, truncated }: { items: Item[]; truncated: bo
           {visible.map((item) => (
             <li key={item.id} className="flex flex-col gap-3 rounded-card bg-surface p-4 shadow-card sm:p-5">
               <div>
+                <p className="text-footnote font-semibold text-label-3 tabular-nums">{t("entries.entryNo", { no: item.entryNo })}</p>
                 <p className="text-[1.375rem] leading-tight" lang="dz">
                   {item.form}
                 </p>
                 <p className="mt-1 text-[0.9375rem] text-label-2">
-                  <span lang="dz">{item.dz}</span> · {item.en}
+                  <WordGloss dz={item.dz} en={item.en} />
+                  {item.note && <span className="text-label-3"> · {item.note}</span>}
                   {item.partOfSpeech && <span className="text-label-3"> · {t(`entries.pos_${item.partOfSpeech}`)}</span>}
                 </p>
                 <p className="mt-1 text-footnote text-label-3">
@@ -57,13 +61,13 @@ export function ReviewQueue({ items, truncated }: { items: Item[]; truncated: bo
               </div>
               {item.audioUrl && <audio controls preload="none" src={item.audioUrl} className="h-10 w-full" aria-label={t("audio.play")} />}
               <div className="flex gap-2">
-                <Button onClick={() => approve(item)} aria-label={`${t("review.approve")}: ${item.en}`} className="flex-1 sm:flex-none">
+                <Button onClick={() => approve(item)} aria-label={`${t("review.approve")}: ${wordName(item)}`} className="flex-1 sm:flex-none">
                   {t("review.approve")}
                 </Button>
                 <Button
                   variant="secondary"
                   onClick={() => setRejecting(item)}
-                  aria-label={`${t("review.reject")}: ${item.en}`}
+                  aria-label={`${t("review.reject")}: ${wordName(item)}`}
                   className="flex-1 sm:flex-none"
                 >
                   {t("review.reject")}
@@ -123,7 +127,7 @@ function RejectForm({ item, onDone }: { item: Item; onDone: () => void }) {
         <span lang="dz" className="text-[1.25rem]">
           {item.form}
         </span>{" "}
-        <span className="text-label-2">· {item.en}</span>
+        <WordGloss dz={item.dz} en={item.en} className="text-label-2" />
       </p>
       <TextArea
         label={t("review.reason")}

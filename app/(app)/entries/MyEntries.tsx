@@ -9,9 +9,11 @@ import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Sheet } from "@/components/ui/Sheet";
+import { WordGloss } from "@/components/entries/WordGloss";
 import { uploadClip } from "@/lib/audio/upload";
 import { cx } from "@/lib/cx";
 import type { MyEntry } from "@/lib/dal/entries";
+import { wordName } from "@/lib/entries/word";
 import { formatDate } from "@/lib/format";
 import { t } from "@/messages";
 import { deleteEntryAction, removeAudioAction, updateEntryAction } from "./actions";
@@ -103,13 +105,20 @@ function EntryCard({ entry, onEdit, onDelete }: { entry: MyEntryView; onEdit: ()
     <li className="flex flex-col gap-3 rounded-card bg-surface p-4 shadow-card sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
+          <p className="text-footnote font-semibold text-label-3 tabular-nums">{t("entries.entryNo", { no: entry.entryNo })}</p>
           <p className="text-[1.375rem] leading-tight" lang="dz">
             {entry.form}
           </p>
-          <p className="mt-1 text-[0.9375rem] text-label-2">
-            <span lang="dz">{entry.dz}</span> · {entry.en}
+          <p className="mt-1 text-[0.9375rem]">
+            <WordGloss dz={entry.dz} en={entry.en} />
             {entry.partOfSpeech && <span className="text-label-3"> · {t(`entries.pos_${entry.partOfSpeech}`)}</span>}
           </p>
+          {entry.note && (
+            <p className="mt-1 text-[0.9375rem] text-label-2">
+              <span className="text-label-3">{t("entries.note")}: </span>
+              {entry.note}
+            </p>
+          )}
         </div>
         <span className={cx("shrink-0 rounded-full px-2.5 py-1 text-[0.75rem] font-medium", STATUS_TONE[entry.status])}>
           {t(`entries.status_${entry.status}`)}
@@ -132,10 +141,10 @@ function EntryCard({ entry, onEdit, onDelete }: { entry: MyEntryView; onEdit: ()
 
       {editable(entry) && (
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={onEdit} aria-label={`${t("entries.edit")}: ${entry.en}`}>
+          <Button variant="secondary" onClick={onEdit} aria-label={`${t("entries.edit")}: ${wordName(entry)}`}>
             {t("entries.edit")}
           </Button>
-          <Button variant="plain" onClick={onDelete} aria-label={`${t("entries.delete")}: ${entry.en}`} className="text-danger">
+          <Button variant="plain" onClick={onDelete} aria-label={`${t("entries.delete")}: ${wordName(entry)}`} className="text-danger">
             {t("entries.delete")}
           </Button>
         </div>
@@ -148,6 +157,7 @@ function EditEntryForm({ entry, onDone }: { entry: MyEntryView; onDone: () => vo
   const [state, formAction, pending] = useActionState(updateEntryAction, null);
   const [form, setForm] = useState(entry.form);
   const [region, setRegion] = useState(entry.region ?? "");
+  const [note, setNote] = useState(entry.note ?? "");
   const [clip, setClip] = useState<Clip | null>(null);
   const [dropCurrent, setDropCurrent] = useState(false);
   const [audioError, setAudioError] = useState(false);
@@ -185,8 +195,9 @@ function EditEntryForm({ entry, onDone }: { entry: MyEntryView; onDone: () => vo
       {state && !state.ok && !state.error.fieldErrors && <Notice tone="error">{state.error.message}</Notice>}
       {audioError && <Notice tone="error">{t("audio.errors.editFailed")}</Notice>}
       <input type="hidden" name="formId" value={entry.id} />
-      <p className="text-[0.9375rem] text-label-2">
-        <span lang="dz">{entry.dz}</span> · {entry.en}
+      <p className="text-[0.9375rem]">
+        <span className="text-label-3 tabular-nums">{t("entries.entryNo", { no: entry.entryNo })} · </span>
+        <WordGloss dz={entry.dz} en={entry.en} />
       </p>
       <Field
         label={t("entries.form", { dialect: entry.dialectName })}
@@ -207,6 +218,16 @@ function EditEntryForm({ entry, onDone }: { entry: MyEntryView; onDone: () => vo
         onChange={(e) => setRegion(e.target.value)}
         autoComplete="off"
         errors={errors?.region}
+      />
+      <Field
+        label={t("entries.note")}
+        hint={t("entries.noteHint")}
+        name="note"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        maxLength={200}
+        autoComplete="off"
+        errors={errors?.note}
       />
       {showCurrent ? (
         <div className="flex flex-col gap-2">

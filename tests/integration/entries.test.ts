@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachAudio, prepareAudioUpload, removeAudio, signAudioUrls } from "@/lib/dal/audio";
-import { deleteEntry, listMyEntries, submitEntry, suggestLexemes, updateEntry } from "@/lib/dal/entries";
-import type { EntryInput } from "@/lib/entries/schemas";
+import { deleteEntry, findFormMatches, listMyEntries, submitEntries, updateEntry } from "@/lib/dal/entries";
+import type { EntryRow } from "@/lib/entries/schemas";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
 
 // Random Tibetan syllables so parallel/previous runs never collide.
@@ -21,12 +21,14 @@ async function contributor() {
   return u;
 }
 
-const entry = (over: Partial<EntryInput>): EntryInput => ({
-  dialectId,
-  form: word(),
-  confirmDuplicate: false,
-  ...over,
-});
+const row = (over: Partial<EntryRow> = {}): EntryRow => ({ dz: word(), form: word(), ...over });
+
+/** Saves one row and returns its form id. */
+async function create(user: Contributor, over: Partial<EntryRow> = {}) {
+  const r = await submitEntries(user.client, dialectId, [row(over)]);
+  if (!r.ok || !r.data[0].ok) throw new Error("setup");
+  return r.data[0].formId;
+}
 
 beforeAll(async () => {
   dialectId = await tshanglaId();
@@ -47,91 +49,67 @@ afterAll(async () => {
   }
 });
 
-describe("submitEntry", () => {
-  it("creates a lexeme and a pending form, then suggests the lexeme by prefix", async () => {
-    const dz = word(3);
-    const result = await submitEntry(alice.client, entry({ dz, en: "river", partOfSpeech: "noun" }));
-    expect(result).toMatchObject({ ok: true, data: { status: "created" } });
-
-    const prefix = dz.split("\u0F0B")[0];
-    const suggestions = await suggestLexemes(bob.client, prefix);
-    expect(suggestions).toContainEqual(expect.objectContaining({ dz, en: "river", partOfSpeech: "noun" }));
+describe("submitEntries", () => {
+  it("saves rows with running numbers; English and Note are optional", async () => {
+    const result = await submitEntries(alice.client, dialectId, [row({ en: "river", note: "Noun" }), row()]);
+    if (!result.ok) throw new Error("submit");
+    const [a, b] = result.data;
+    if (!a.ok || !b.ok) throw new Error("rows");
+    expect(b.entryNo).toBe(a.entryNo + 1);
+    const { data } = await serviceClient().from("dialect_forms").select("note, lexemes(en)").eq("id", b.formId).single();
+    expect(data).toEqual({ note: null, lexemes: { en: null } });
   });
 
-  it("ignores non-Dzongkha suggestion queries", async () => {
-    expect(await suggestLexemes(alice.client, "river%")).toEqual([]);
-  });
-
-  it("warns about another contributor's duplicate, then saves when confirmed", async () => {
+  it("reports an exact repeat per row and still saves the rest", async () => {
     const dz = word();
     const form = word();
-    await submitEntry(alice.client, entry({ dz, en: "stone", form }));
-
-    const warned = await submitEntry(bob.client, entry({ dz, en: "rock", form, region: "Kanglung" }));
-    expect(warned).toMatchObject({
-      ok: true,
-      data: { status: "duplicates", duplicates: [{ dz, en: "stone", form, status: "pending", isMine: false }] },
-    });
-
-    const saved = await submitEntry(bob.client, entry({ dz, en: "rock", form, region: "Kanglung", confirmDuplicate: true }));
-    expect(saved).toMatchObject({ ok: true, data: { status: "created" } });
-  });
-
-  it("checks duplicates for an existing lexeme chosen by id", async () => {
-    const dz = word();
-    const form = word();
-    const first = await submitEntry(alice.client, entry({ dz, en: "salt", form }));
-    if (!first.ok || first.data.status !== "created") throw new Error("setup");
-    const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", first.data.formId).single();
-
-    const again = await submitEntry(bob.client, entry({ lexemeId: data!.lexeme_id, form }));
-    expect(again).toMatchObject({ ok: true, data: { status: "duplicates" } });
-  });
-
-  it("reports the exact same variant as a field error", async () => {
-    const dz = word();
-    const form = word();
-    await submitEntry(alice.client, entry({ dz, en: "milk", form }));
-    const result = await submitEntry(alice.client, entry({ dz, en: "milk", form, confirmDuplicate: true }));
-    expect(result).toMatchObject({ ok: false, error: { code: "conflict", fieldErrors: { form: [expect.any(String)] } } });
+    await create(alice, { dz, form, en: "milk" });
+    const result = await submitEntries(alice.client, dialectId, [row({ dz, form, en: "milk" }), row()]);
+    expect(result).toMatchObject({ ok: true, data: [{ ok: false, error: "exists" }, { ok: true }] });
   });
 
   it("refuses dialects the contributor isn't assigned to", async () => {
     const outsider = await signedInUser("contributor");
     users.push(outsider.id);
-    const result = await submitEntry(outsider.client, entry({ dz: word(), en: "nope", confirmDuplicate: true }));
-    expect(result).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(await submitEntries(outsider.client, dialectId, [row()])).toMatchObject({ ok: false, error: { code: "forbidden" } });
+  });
+});
+
+describe("findFormMatches", () => {
+  it("finds another contributor's entry with the same Tshangla spelling, under any word", async () => {
+    const form = word();
+    await create(alice, { form, en: "stone" });
+    const matches = await findFormMatches(bob.client, dialectId, [`${form}\u0F0D `, "not tibetan"]);
+    expect(matches).toEqual([expect.objectContaining({ form, en: "stone", status: "pending", isMine: false })]);
+    expect(await findFormMatches(bob.client, dialectId, [])).toEqual([]);
   });
 });
 
 describe("updateEntry / deleteEntry", () => {
   it("lets the owner edit and delete a pending form, but not someone else", async () => {
-    const created = await submitEntry(alice.client, entry({ dz: word(), en: "tree" }));
-    if (!created.ok || created.data.status !== "created") throw new Error("setup");
-    const formId = created.data.formId;
+    const formId = await create(alice, { en: "tree" });
 
     expect(await updateEntry(bob.client, { formId, form: word() })).toMatchObject({ ok: false, error: { code: "not_found" } });
     expect(await deleteEntry(bob.client, formId)).toMatchObject({ ok: false, error: { code: "not_found" } });
 
     const newForm = word();
-    expect(await updateEntry(alice.client, { formId, form: newForm, region: "Mongar" })).toEqual({ ok: true, data: undefined });
-    const { data: row } = await serviceClient().from("dialect_forms").select("form, region").eq("id", formId).single();
-    expect(row).toEqual({ form: newForm, region: "Mongar" });
+    expect(await updateEntry(alice.client, { formId, form: newForm, region: "Mongar", note: "adj" })).toEqual({ ok: true, data: undefined });
+    const { data: saved } = await serviceClient().from("dialect_forms").select("form, region, note").eq("id", formId).single();
+    expect(saved).toEqual({ form: newForm, region: "Mongar", note: "adj" });
 
     expect(await deleteEntry(alice.client, formId)).toEqual({ ok: true, data: undefined });
   });
 
   it("can't edit an approved form; editing a rejected one resubmits it", async () => {
     const db = serviceClient();
-    const a = await submitEntry(alice.client, entry({ dz: word(), en: "cloud" }));
-    const b = await submitEntry(alice.client, entry({ dz: word(), en: "rain" }));
-    if (!a.ok || a.data.status !== "created" || !b.ok || b.data.status !== "created") throw new Error("setup");
-    await db.from("dialect_forms").update({ status: "approved" }).eq("id", a.data.formId);
-    await db.from("dialect_forms").update({ status: "rejected", review_note: "Check spelling" }).eq("id", b.data.formId);
+    const a = await create(alice, { en: "cloud" });
+    const b = await create(alice, { en: "rain" });
+    await db.from("dialect_forms").update({ status: "approved" }).eq("id", a);
+    await db.from("dialect_forms").update({ status: "rejected", review_note: "Check spelling" }).eq("id", b);
 
-    expect(await updateEntry(alice.client, { formId: a.data.formId, form: word() })).toMatchObject({ ok: false });
-    expect(await updateEntry(alice.client, { formId: b.data.formId, form: word() })).toMatchObject({ ok: true });
-    const { data } = await db.from("dialect_forms").select("status, review_note").eq("id", b.data.formId).single();
+    expect(await updateEntry(alice.client, { formId: a, form: word() })).toMatchObject({ ok: false });
+    expect(await updateEntry(alice.client, { formId: b, form: word() })).toMatchObject({ ok: true });
+    const { data } = await db.from("dialect_forms").select("status, review_note").eq("id", b).single();
     expect(data).toEqual({ status: "pending", review_note: null });
   });
 });
@@ -139,11 +117,7 @@ describe("updateEntry / deleteEntry", () => {
 describe("audio", () => {
   const clip = () => new Blob([new Uint8Array(2048)], { type: "audio/webm" });
 
-  async function newForm(user: Contributor) {
-    const r = await submitEntry(user.client, entry({ dz: word(), en: "audio" }));
-    if (!r.ok || r.data.status !== "created") throw new Error("setup");
-    return r.data.formId;
-  }
+  const newForm = (user: Contributor) => create(user, { en: "audio" });
 
   it("owner uploads, attaches and plays back; others can't read it while pending", async () => {
     const formId = await newForm(alice);
@@ -195,17 +169,16 @@ describe("audio", () => {
 
 describe("listMyEntries", () => {
   it("lists only my forms, newest first, with lexeme, dialect and review note", async () => {
-    const first = await submitEntry(bob.client, entry({ dz: word(), en: "first" }));
-    const second = await submitEntry(bob.client, entry({ dz: word(), en: "second" }));
-    if (!first.ok || first.data.status !== "created" || !second.ok || second.data.status !== "created") throw new Error("setup");
-    const firstId = first.data.formId;
-    const secondId = second.data.formId;
+    const firstId = await create(bob, { en: "first", note: "n." });
+    const secondId = await create(bob, { en: "second" });
     await serviceClient().from("dialect_forms").update({ status: "rejected", review_note: "Spelling" }).eq("id", firstId);
 
     const mine = await listMyEntries(bob.client, bob.id);
     const ids = mine.map((e) => e.id);
     expect(ids.indexOf(secondId)).toBeLessThan(ids.indexOf(firstId));
     expect(mine.find((e) => e.id === firstId)).toMatchObject({
+      entryNo: expect.any(Number),
+      note: "n.",
       en: "first",
       status: "rejected",
       reviewNote: "Spelling",

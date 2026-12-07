@@ -21,47 +21,49 @@ const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefi
 export const dzText = z
   .string({ error: t("entries.errors.required") })
   .trim()
-  .min(1, t("entries.errors.required"))
+  // abort: an empty field gets "Required", not also "Use Dzongkha script".
+  .min(1, { error: t("entries.errors.required"), abort: true })
   .max(200, t("entries.errors.dzTooLong"))
   .refine(isTibetanText, t("entries.errors.dzScript"));
 
 const id = z.coerce.number().int().positive();
-const region = z.preprocess(blank, z.string().trim().max(80, t("entries.errors.regionTooLong")).optional());
+const optionalText = (max: number, message: string) =>
+  z.preprocess(blank, z.string().trim().max(max, message).optional());
+const region = optionalText(80, t("entries.errors.regionTooLong"));
+const note = optionalText(200, t("entries.errors.noteTooLong"));
 
-export const entrySchema = z
-  .object({
-    dialectId: id.max(32767),
-    lexemeId: z.preprocess(blank, id.optional()),
-    dz: z.preprocess(blank, dzText.optional()),
-    en: z.preprocess(blank, z.string().trim().max(200, t("entries.errors.enTooLong")).optional()),
-    partOfSpeech: z.preprocess(blank, z.enum(PARTS_OF_SPEECH).optional()),
-    form: dzText,
-    region,
-    confirmDuplicate: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
-  })
-  .superRefine((v, ctx) => {
-    if (v.lexemeId) return;
-    if (!v.dz) ctx.addIssue({ code: "custom", path: ["dz"], message: t("entries.errors.required") });
-    if (!v.en) ctx.addIssue({ code: "custom", path: ["en"], message: t("entries.errors.meaningRequired") });
+export const dialectIdSchema = id.max(32767);
+export const MAX_ROWS = 500;
+
+/** One row of the entry table: Dzongkha | Tshangla | English | Note. */
+export const entryRowSchema = z.object({
+  dz: dzText,
+  form: dzText,
+  en: optionalText(200, t("entries.errors.enTooLong")),
+  note,
+});
+export type EntryRow = z.infer<typeof entryRowSchema>;
+
+/** Validates rows one by one, so one bad row doesn't hold up the others. */
+export function validateEntryRows(rows: unknown[]) {
+  const valid: { index: number; row: EntryRow }[] = [];
+  const invalid = new Map<number, Record<string, string[]>>();
+  rows.forEach((raw, index) => {
+    const parsed = entryRowSchema.safeParse(raw);
+    if (parsed.success) return valid.push({ index, row: parsed.data });
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) (fieldErrors[String(issue.path[0] ?? "_row")] ??= []).push(issue.message);
+    invalid.set(index, fieldErrors);
   });
-export type EntryInput = z.infer<typeof entrySchema>;
+  return { valid, invalid };
+}
 
-export const updateEntrySchema = z.object({ formId: id, form: dzText, region });
+export const updateEntrySchema = z.object({ formId: id, form: dzText, region, note });
 export type UpdateEntryInput = z.infer<typeof updateEntrySchema>;
 
 export const formIdSchema = id;
 
 export function entryFormValues(formData: FormData) {
   const get = (k: string) => formData.get(k) ?? undefined;
-  return {
-    formId: get("formId"),
-    dialectId: get("dialectId"),
-    lexemeId: get("lexemeId"),
-    dz: get("dz"),
-    en: get("en"),
-    partOfSpeech: get("partOfSpeech"),
-    form: get("form"),
-    region: get("region"),
-    confirmDuplicate: get("confirmDuplicate"),
-  };
+  return { formId: get("formId"), form: get("form"), region: get("region"), note: get("note") };
 }
