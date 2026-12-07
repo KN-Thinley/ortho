@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type KeyboardEvent } from "react";
 import { DzPalette } from "@/components/dz/DzPalette";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
@@ -18,6 +18,7 @@ import { t } from "@/messages";
 import { checkFormsAction, createEntriesAction } from "../actions";
 
 const CHECK_DELAY_MS = 400;
+const CHECK_RETRY_MS = 5000;
 const COLUMNS = ["dz", "form", "en", "note"] as const;
 type Column = (typeof COLUMNS)[number];
 type Saved = { key: string; entryNo: number; dz: string; form: string; en: string; note: string };
@@ -28,7 +29,8 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
   const [dialectId, setDialectId] = useState(String(dialects[0].id));
   const dialect = dialects.find((d) => String(d.id) === dialectId) ?? dialects[0];
-  const [rows, setRows] = useState<DraftRow[]>(() => [newRow(), newRow(), newRow()]);
+  const initialKey = useId();
+  const [rows, setRows] = useState<DraftRow[]>(() => [0, 1, 2].map((i) => newRow({}, `${initialKey}${i}`)));
   const [saved, setSaved] = useState<Saved[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [saving, startSaving] = useTransition();
@@ -40,6 +42,8 @@ export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
   const { matchesFor, forget } = useFormMatches(dialect.id, rows.map((r) => r.form));
   const repeats = repeatedRows(rows);
   const filled = rows.filter((r) => !isBlankRow(r)).length;
+  // While a .docx is read, the table is locked so nothing typed is lost when the rows are merged.
+  const locked = saving || importing;
   const columnLabel = (col: Column) => (col === "form" ? dialect.nameEn : t(`entries.table.${col}`));
 
   // Focus a cell once the row it lives in has rendered (Enter on the last row).
@@ -65,7 +69,7 @@ export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
   }
 
   function addRow() {
-    if (rows.length >= MAX_ROWS) return;
+    if (rows.length >= MAX_ROWS || locked) return;
     focusNext.current = { row: rows.length, col: "dz" };
     setRows((list) => [...list, newRow()]);
   }
@@ -118,7 +122,7 @@ export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
   }
 
   function save() {
-    if (saving) return;
+    if (locked) return;
     const toSend = rows.map((r, index) => ({ r, index })).filter(({ r }) => !isBlankRow(r));
     if (!toSend.length) return setMessages([{ tone: "error", text: t("entries.table.nothingToSave") }]);
 
@@ -171,7 +175,7 @@ export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" onClick={() => fileInput.current?.click()} pending={importing}>
+        <Button variant="secondary" onClick={() => fileInput.current?.click()} pending={importing} disabled={saving}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" />
           </svg>
@@ -249,14 +253,14 @@ export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
               onChange={update}
               onKeyDown={onCellKeyDown}
               onRemove={() => removeRow(index)}
-              disabled={saving}
+              disabled={locked}
             />
           ))}
         </tbody>
       </table>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" onClick={addRow} disabled={rows.length >= MAX_ROWS || saving}>
+        <Button variant="secondary" onClick={addRow} disabled={rows.length >= MAX_ROWS || locked}>
           {t("entries.table.addRow")}
         </Button>
         {saved.length > 0 && (
@@ -268,7 +272,7 @@ export function EntryTable({ dialects }: { dialects: DialectDTO[] }) {
 
       <DzPalette />
 
-      <Button size="lg" onClick={save} pending={saving} className="sm:self-end sm:px-8">
+      <Button size="lg" onClick={save} pending={saving} disabled={importing} className="sm:self-end sm:px-8">
         {filled === 1 ? t("entries.table.saveOne") : t("entries.table.save", { count: filled })}
       </Button>
     </div>
@@ -397,7 +401,7 @@ function RemoveButton({ n, onRemove, disabled }: { n: number; onRemove: () => vo
  * Existing entries for the Tshangla spellings in the table, fetched in the
  * background as rows change. Results are cached per spelling (including "no
  * match"), so each spelling is asked about once; forget() clears the cache
- * after a save.
+ * after a save. A failed check isn't cached: it is retried a little later.
  */
 function useFormMatches(dialectId: number, forms: string[]) {
   const [cache, setCache] = useState<{ dialectId: number; bySpelling: Map<string, FormMatch[]> }>({
@@ -407,14 +411,19 @@ function useFormMatches(dialectId: number, forms: string[]) {
   const known = cache.dialectId === dialectId ? cache.bySpelling : new Map<string, FormMatch[]>();
   const unknown = [...new Set(forms.map(normalizeDz))].filter((f) => f && isTibetanText(f) && !known.has(f)).sort();
   const unknownKey = unknown.join("\n");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!unknownKey) return;
     let cancelled = false;
     const spellings = unknownKey.split("\n");
     const timer = setTimeout(async () => {
-      const found = await checkFormsAction(dialectId, spellings);
+      const found = await checkFormsAction(dialectId, spellings).catch(() => null);
       if (cancelled) return;
+      if (found === null) {
+        setTimeout(() => !cancelled && setAttempt((n) => n + 1), CHECK_RETRY_MS);
+        return;
+      }
       setCache((prev) => {
         const bySpelling = new Map(prev.dialectId === dialectId ? prev.bySpelling : []);
         for (const s of spellings) bySpelling.set(s, []);
@@ -426,7 +435,7 @@ function useFormMatches(dialectId: number, forms: string[]) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [unknownKey, dialectId]);
+  }, [unknownKey, dialectId, attempt]);
 
   return {
     matchesFor: (form: string) => known.get(normalizeDz(form)) ?? [],

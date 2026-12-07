@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(27);
+select plan(28);
 
 insert into public.dialects (code, name_en, name_dz) values ('brk', 'Brokpa', E'\u0F60\u0F56\u0FB2\u0F7C\u0F42\u0F0B\u0F54');
 create temp table ids (name text primary key, uid uuid);
@@ -87,6 +87,12 @@ select pg_temp.login(pg_temp.uid('admin'));
 select pg_temp.submit('{brk1}', 'brk', jsonb_build_array(jsonb_build_object('dz', pg_temp.dz(), 'form', pg_temp.form())));
 reset role;
 select is((pg_temp.got('brk1')).entry_no, 1, 'each dialect has its own numbering');
+-- Any other clash (here: a counter out of step with the numbers) is an error, not "exists".
+update public.dialect_entry_counters set last_no = 0 where dialect_id = pg_temp.dialect('brk');
+select pg_temp.login(pg_temp.uid('admin'));
+select throws_ok($$ select * from public.submit_entries(pg_temp.dialect('brk'), jsonb_build_array(jsonb_build_object('dz', pg_temp.dz2(), 'form', pg_temp.form()))) $$,
+  '23505', null, 'only a repeated entry is reported as exists; other unique clashes raise');
+reset role;
 select ok((select relrowsecurity from pg_class where oid = 'public.dialect_entry_counters'::regclass), 'counters have RLS on');
 select pg_temp.login(pg_temp.uid('c'));
 update public.dialect_entry_counters set last_no = 0;

@@ -18,8 +18,8 @@ import { t } from "@/messages";
 
 const MY_ENTRIES = "/entries";
 
-/** Existing entries with these spellings, for the "already exists" warning. */
-export async function checkFormsAction(dialectId: number, forms: string[]): Promise<FormMatch[]> {
+/** Existing entries with these spellings, for the "already exists" warning; null if the check failed. */
+export async function checkFormsAction(dialectId: number, forms: string[]): Promise<FormMatch[] | null> {
   await requireUser();
   const dialect = dialectIdSchema.safeParse(dialectId);
   if (!dialect.success || !Array.isArray(forms) || forms.length > MAX_ROWS) return [];
@@ -27,7 +27,7 @@ export async function checkFormsAction(dialectId: number, forms: string[]): Prom
   try {
     return await findFormMatches(await createClient(), dialect.data, spellings);
   } catch {
-    return []; // a warning only: never block entry over it
+    return null; // a warning only: the table retries, and never blocks entry over it
   }
 }
 
@@ -48,7 +48,11 @@ export async function createEntriesAction(dialectId: number, rows: unknown[]): P
 
   if (valid.length) {
     const saved = await submitEntries(await createClient(), dialect.data, valid.map((v) => v.row));
-    if (!saved.ok) return saved;
+    if (!saved.ok) {
+      // Nothing was saved; keep the row errors found above and put the reason on the other rows.
+      for (const v of valid) results[v.index] = { ok: false, fieldErrors: { _row: [saved.error.message] } };
+      return ok(results);
+    }
     saved.data.forEach((outcome: RowOutcome, i) => {
       results[valid[i].index] = outcome.ok
         ? outcome

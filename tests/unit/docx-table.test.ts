@@ -23,6 +23,8 @@ const docx = (body: string) =>
     "word/document.xml": strToU8(`<?xml version="1.0"?><w:document ${W}><w:body>${body}</w:body></w:document>`),
   }).buffer as ArrayBuffer;
 
+const DZ_HEAD_STANDARD = "\u0F62\u0FAB\u0F7C\u0F44\u0F0B\u0F41"; // rdzong kha with subjoined DZA
+
 describe("readDocxTable", () => {
   it("reads the sample layout: Dzongkha headings, blank cells, trailing spaces", () => {
     const result = readDocxTable(
@@ -67,6 +69,36 @@ describe("readDocxTable", () => {
     const { rows } = readDocxTable(docx(nested));
     expect(rows).toHaveLength(1);
     expect(rows[0].form).toBe(KHA.trim());
+  });
+
+  it("accepts the standard spelling of the Dzongkha heading too", () => {
+    const { rows } = readDocxTable(docx(table([[TSJ_HEAD, DZ_HEAD_STANDARD, "English"], [KA, KHA, "x"]])));
+    expect(rows).toEqual([{ dz: KHA.trim(), form: KA, en: "x", note: "" }]);
+  });
+
+  it("a table without headings continues the previous table's columns", () => {
+    const { rows } = readDocxTable(
+      docx(table([["No.", "Dzongkha", "Tshangla", "English"], ["1", KA, KHA, "a"]]) + table([["2", KHA, KA, "b"]])),
+    );
+    expect(rows[1]).toEqual({ dz: KHA.trim(), form: KA, en: "b", note: "" });
+  });
+
+  it("without headings, a numbered first column is skipped", () => {
+    const { rows } = readDocxTable(docx(table([["1", KA, KHA, "a"], ["2.", KHA, KA, ""]])));
+    expect(rows.map((r) => [r.dz, r.en])).toEqual([
+      [KA, "a"],
+      [KHA.trim(), ""],
+    ]);
+  });
+
+  it("handles merged cells, content controls and text boxes", () => {
+    const span = `<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>${KA}</w:t></w:r></w:p></w:tc>`;
+    const plain = (t: string) => `<w:tc><w:p><w:r><w:t>${t}</w:t></w:r></w:p></w:tc>`;
+    const boxed = `<w:tc><w:p><w:r><w:t>note</w:t></w:r><w:r><mc:AlternateContent xmlns:mc="m"><mc:Choice><w:txbxContent><w:p><w:r><w:t>BOX</w:t></w:r></w:p></w:txbxContent></mc:Choice><mc:Fallback><w:t>BOX</w:t></mc:Fallback></mc:AlternateContent></w:r></w:p></w:tc>`;
+    const head = `<w:tr>${["Dzongkha", "(merged)", "Tshangla", "English", "Note"].map(plain).join("")}</w:tr>`;
+    const body = `<w:sdt><w:sdtContent><w:tr>${span}${plain(KHA)}${plain("en")}${boxed}</w:tr></w:sdtContent></w:sdt>`;
+    const { rows } = readDocxTable(docx(`<w:tbl>${head}${body}</w:tbl>`));
+    expect(rows).toEqual([{ dz: KA, form: KHA.trim(), en: "en", note: "note" }]);
   });
 
   it("reads every table in the document", () => {

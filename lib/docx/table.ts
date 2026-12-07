@@ -27,13 +27,18 @@ export class DocxImportError extends Error {
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const STANDARD_ORDER: Column[] = ["dz", "form", "en", "note"];
 
-// Dzongkha headings, as code points: rdzong kha, tshangs la.
-const DZ_HEADING = String.fromCodePoint(0x0f62, 0x0f97, 0x0f7c, 0x0f44, 0x0f0b, 0x0f41);
+// Dzongkha headings, as code points: rdzong kha (standard subjoined DZA, and
+// the common subjoined JA spelling), tshangs la.
+const DZ_HEADINGS = [
+  String.fromCodePoint(0x0f62, 0x0fab, 0x0f7c, 0x0f44, 0x0f0b, 0x0f41),
+  String.fromCodePoint(0x0f62, 0x0f97, 0x0f7c, 0x0f44, 0x0f0b, 0x0f41),
+];
 const TSJ_HEADING = String.fromCodePoint(0x0f5a, 0x0f44, 0x0f66, 0x0f0b, 0x0f63);
+const ROW_NUMBER = /^\s*\d+\s*[.)]?\s*$/;
 
 function headingColumn(text: string): Column | null {
   const dz = normalizeDz(text);
-  if (dz.includes(DZ_HEADING) || /dzongkha/i.test(text)) return "dz";
+  if (DZ_HEADINGS.some((h) => dz.includes(h)) || /dzongkha/i.test(text)) return "dz";
   if (dz.includes(TSJ_HEADING) || /tshangla|sharchop/i.test(text)) return "form";
   if (/english|meaning/i.test(text)) return "en";
   if (/note|remark|part of speech/i.test(text)) return "note";
@@ -41,31 +46,71 @@ function headingColumn(text: string): Column | null {
   return null;
 }
 
-const children = (el: Element, name: string) =>
-  Array.from(el.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName === name);
+// Wrappers that can sit between a table and its rows, or a row and its cells.
+const TRANSPARENT = new Set(["sdt", "sdtContent", "customXml", "smartTag"]);
 
-/** Text of one cell: runs joined, paragraphs, tabs and breaks as spaces, whitespace collapsed. */
-function cellText(tc: Element): string {
-  const paragraphs = Array.from(tc.getElementsByTagNameNS(W_NS, "p")).map((p) => {
-    let s = "";
-    for (const node of Array.from(p.getElementsByTagNameNS(W_NS, "*"))) {
-      if (node.localName === "t") s += node.textContent ?? "";
-      else if (node.localName === "tab" || node.localName === "br") s += " ";
-    }
-    return s;
-  });
-  return paragraphs.join(" ").replace(/\s+/g, " ").trim();
+/** Child elements named `name`, looking through content controls and similar wrappers. */
+function items(el: Element, name: string): Element[] {
+  const out: Element[] = [];
+  for (const child of Array.from(el.children)) {
+    if (child.localName === name) out.push(child);
+    else if (TRANSPARENT.has(child.localName)) out.push(...items(child, name));
+  }
+  return out;
 }
 
-function tableRows(tbl: Element, out: ImportedRow[]): boolean {
-  const rows = children(tbl, "tr").map((tr) => children(tr, "tc").map(cellText));
-  if (!rows.length) return false;
+/**
+ * Text of one cell: runs joined; paragraphs, tabs and breaks as spaces;
+ * whitespace collapsed. Text boxes and compatibility fallbacks are skipped:
+ * they are drawings, and Word stores their text twice.
+ */
+function cellText(tc: Element): string {
+  let text = "";
+  const walk = (el: Element) => {
+    for (const child of Array.from(el.children)) {
+      const name = child.localName;
+      if (name === "txbxContent" || name === "Fallback" || name === "tcPr") continue;
+      if (name === "t") text += child.textContent ?? "";
+      else if (name === "tab" || name === "br") text += " ";
+      else {
+        walk(child);
+        if (name === "p") text += " ";
+      }
+    }
+  };
+  walk(tc);
+  return text.replace(/\s+/g, " ").trim();
+}
 
-  let columns = STANDARD_ORDER;
-  const headings = rows[0].map(headingColumn);
-  if (headings.filter((c) => c && c !== "skip").length >= 2) {
-    columns = headings.map((c) => c ?? "skip");
-    rows.shift();
+/** A row's cell texts by grid column, so merged cells keep later columns in place. */
+function rowCells(tr: Element): string[] {
+  const cells: string[] = [];
+  for (const tc of items(tr, "tc")) {
+    const props = Array.from(tc.children).find((c) => c.localName === "tcPr");
+    const span = Number(props?.getElementsByTagNameNS(W_NS, "gridSpan")[0]?.getAttributeNS(W_NS, "val") ?? 1);
+    cells.push(cellText(tc));
+    for (let i = 1; i < Math.min(Math.max(span, 1), 20); i++) cells.push("");
+  }
+  return cells;
+}
+
+/**
+ * Appends one table's rows. Returns the columns used, so a following table
+ * without headings (Word splits long tables) continues with them.
+ */
+function tableRows(tbl: Element, previous: Column[] | null, out: ImportedRow[]): { columns: Column[]; full: boolean } {
+  const rows = items(tbl, "tr").map(rowCells);
+  let columns = previous ?? STANDARD_ORDER;
+  if (rows.length) {
+    const headings = rows[0].map(headingColumn);
+    if (headings.filter((c) => c && c !== "skip").length >= 2) {
+      columns = headings.map((c) => c ?? "skip");
+      rows.shift();
+    } else if (!previous) {
+      // No headings anywhere yet: a first column of row numbers is skipped.
+      const firsts = rows.map((r) => r[0] ?? "").filter(Boolean);
+      if (firsts.length && firsts.every((v) => ROW_NUMBER.test(v))) columns = ["skip", ...STANDARD_ORDER];
+    }
   }
 
   for (const cells of rows) {
@@ -75,10 +120,10 @@ function tableRows(tbl: Element, out: ImportedRow[]): boolean {
       if (col && col !== "skip" && !row[col]) row[col] = text;
     });
     if (!row.dz && !row.form && !row.en && !row.note) continue;
-    if (out.length === MAX_IMPORT_ROWS) return true;
+    if (out.length === MAX_IMPORT_ROWS) return { columns, full: true };
     out.push(row);
   }
-  return false;
+  return { columns, full: false };
 }
 
 function insideTable(el: Element): boolean {
@@ -105,8 +150,11 @@ export function readDocxTable(file: ArrayBuffer): { rows: ImportedRow[]; truncat
 
   const rows: ImportedRow[] = [];
   let truncated = false;
+  let columns: Column[] | null = null;
   for (const tbl of tables) {
-    if (tableRows(tbl, rows)) {
+    const result = tableRows(tbl, columns, rows);
+    columns = result.columns;
+    if (result.full) {
       truncated = true;
       break;
     }

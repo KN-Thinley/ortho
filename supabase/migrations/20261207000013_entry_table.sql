@@ -85,6 +85,7 @@ declare
   v_dz text;
   v_en text;
   v_lexeme bigint;
+  v_constraint text;
 begin
   if not public.can_write_dialect(p_dialect_id) then
     raise exception 'You cannot add words for this dialect' using errcode = '42501';
@@ -119,6 +120,12 @@ begin
       returning dialect_forms.id, dialect_forms.entry_no into form_id, entry_no;
     exception
       when unique_violation then
+        -- Only the same word + spelling + region is "exists"; anything else
+        -- (e.g. a numbering clash) is a real error for the whole call.
+        get stacked diagnostics v_constraint = constraint_name;
+        if v_constraint is distinct from 'dialect_forms_unique_variant' then
+          raise;
+        end if;
         error := 'exists';
       when check_violation or invalid_parameter_value or string_data_right_truncation then
         error := 'invalid';

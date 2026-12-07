@@ -14,8 +14,13 @@ export type DraftRow = {
 type Values = Pick<DraftRow, "dz" | "form" | "en" | "note">;
 
 let seq = 0;
-export function newRow(values: Partial<Values> = {}): DraftRow {
-  return { key: `row-${++seq}`, dz: "", form: "", en: "", note: "", ...values };
+/**
+ * A row. Rows rendered on the server must be given a key (it ends up in
+ * element ids, which must match when the page hydrates); rows added later in
+ * the browser can use the counter.
+ */
+export function newRow(values: Partial<Values> = {}, key = `row-${++seq}`): DraftRow {
+  return { key, dz: "", form: "", en: "", note: "", ...values };
 }
 
 export const isBlankRow = (r: Values) => !r.dz.trim() && !r.form.trim() && !r.en.trim() && !r.note.trim();
