@@ -11,7 +11,7 @@ function localSupabaseEnv(): Record<string, string> {
   const status = JSON.parse(execSync("npx --no-install supabase status -o json", { stdio: ["ignore", "pipe", "ignore"] }).toString());
   return {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: status.PUBLISHABLE_KEY ?? status.ANON_KEY,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY ?? status.ANON_KEY,
     SUPABASE_SERVICE_ROLE_KEY: status.SECRET_KEY ?? status.SERVICE_ROLE_KEY,
     NEXT_PUBLIC_SITE_URL: "http://localhost:3100",
     EMBED_ALLOWED_ORIGINS: "",

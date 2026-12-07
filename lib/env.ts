@@ -20,9 +20,12 @@ const origin = z.string().transform((raw, ctx) => {
   return url.origin;
 });
 
+const KEY_MISSING = "set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or the legacy NEXT_PUBLIC_SUPABASE_ANON_KEY)";
+
 const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: httpUrl,
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  /** Publishable (anon) key, from either variable name. */
+  supabaseKey: z.string({ error: KEY_MISSING }).min(1, KEY_MISSING),
   NEXT_PUBLIC_SITE_URL: httpUrl.transform((v) => v.replace(/\/+$/, "")),
 });
 
@@ -55,8 +58,19 @@ function parse<S extends z.ZodType>(schema: S, raw: RawEnv): z.infer<S> {
   return result.data;
 }
 
-export const parsePublicEnv = (raw: RawEnv): PublicEnv => parse(publicSchema, raw);
-export const parseServerEnv = (raw: RawEnv): ServerEnv => parse(serverSchema, raw);
+/** Resolves aliases and defaults before validation. */
+function withDefaults(raw: RawEnv): RawEnv & { supabaseKey?: string } {
+  const vercelHost = raw.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
+  return {
+    ...raw,
+    supabaseKey: raw.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || raw.NEXT_PUBLIC_SUPABASE_ANON_KEY || undefined,
+    NEXT_PUBLIC_SITE_URL:
+      raw.NEXT_PUBLIC_SITE_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000"),
+  };
+}
+
+export const parsePublicEnv = (raw: RawEnv): PublicEnv => parse(publicSchema, withDefaults(raw));
+export const parseServerEnv = (raw: RawEnv): ServerEnv => parse(serverSchema, withDefaults(raw));
 
 /**
  * Public env for both server and client code. Each NEXT_PUBLIC_ variable is
@@ -65,7 +79,9 @@ export const parseServerEnv = (raw: RawEnv): ServerEnv => parse(serverSchema, ra
 export function publicEnv(): PublicEnv {
   return parsePublicEnv({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL,
   });
 }

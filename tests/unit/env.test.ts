@@ -55,6 +55,33 @@ describe("env parsing", () => {
     ).toEqual(["http://localhost:5173"]);
   });
 
+  it("accepts the publishable key under its current Supabase name", () => {
+    const { NEXT_PUBLIC_SUPABASE_ANON_KEY: _omit, ...rest } = pub;
+    void _omit;
+    expect(parsePublicEnv({ ...rest, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_y" }).supabaseKey).toBe(
+      "sb_publishable_y",
+    );
+  });
+
+  it("prefers NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY over the legacy ANON_KEY name", () => {
+    expect(parsePublicEnv({ ...pub, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "new" }).supabaseKey).toBe("new");
+  });
+
+  it("requires one of the two key names", () => {
+    const { NEXT_PUBLIC_SUPABASE_ANON_KEY: _omit, ...rest } = pub;
+    void _omit;
+    expect(() => parsePublicEnv(rest)).toThrow(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+  });
+
+  it("defaults NEXT_PUBLIC_SITE_URL to the Vercel production URL, then localhost", () => {
+    const { NEXT_PUBLIC_SITE_URL: _omit, ...rest } = pub;
+    void _omit;
+    expect(parsePublicEnv(rest).NEXT_PUBLIC_SITE_URL).toBe("http://localhost:3000");
+    expect(
+      parsePublicEnv({ ...rest, NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: "ortho.example.bt" }).NEXT_PUBLIC_SITE_URL,
+    ).toBe("https://ortho.example.bt");
+  });
+
   it("defaults EMBED_ALLOWED_ORIGINS to an empty list", () => {
     expect(parseServerEnv({ ...pub, SUPABASE_SERVICE_ROLE_KEY: "s" }).EMBED_ALLOWED_ORIGINS).toEqual([]);
   });
