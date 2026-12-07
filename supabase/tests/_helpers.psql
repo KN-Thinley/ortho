@@ -1,0 +1,38 @@
+-- Shared pgTAP helpers. Included with \ir from *.test.sql files.
+-- Not named *.sql so pg_prove does not run it as a test.
+
+-- Creates an auth user (the profile is created by the on_auth_user_created
+-- trigger once that exists) and optionally sets role/active and dialects.
+create or replace function pg_temp.make_user(
+  p_email  text,
+  p_role   text    default 'contributor',
+  p_active boolean default true,
+  p_dialect_codes text[] default '{}'
+) returns uuid language plpgsql as $$
+declare uid uuid := gen_random_uuid();
+begin
+  insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, raw_app_meta_data, created_at, updated_at)
+  values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', p_email,
+          jsonb_build_object('display_name', split_part(p_email, '@', 1)), '{}'::jsonb, now(), now());
+  if to_regclass('public.profiles') is not null then
+    execute 'update public.profiles set role = $1::public.user_role, is_active = $2 where id = $3'
+      using p_role, p_active, uid;
+    execute 'insert into public.contributor_dialects (user_id, dialect_id)
+             select $1, id from public.dialects where code = any($2)'
+      using uid, p_dialect_codes;
+  end if;
+  return uid;
+end $$;
+
+-- Switch the transaction to an authenticated user. Call `reset role;` to switch back.
+create or replace function pg_temp.login(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+create or replace function pg_temp.login_anon() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  perform set_config('role', 'anon', true);
+end $$;
