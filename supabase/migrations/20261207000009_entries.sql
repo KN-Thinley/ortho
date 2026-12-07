@@ -57,7 +57,8 @@ create function public.find_duplicates(p_dialect_id smallint, p_dz text, p_form 
 returns table (lexeme_id bigint, dz text, en text, form text, region text, status public.form_status, is_mine boolean)
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not public.is_active_user() then
+  -- Definer rights bypass RLS, so only answer for dialects the caller may write.
+  if not public.can_write_dialect(p_dialect_id) then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
   return query

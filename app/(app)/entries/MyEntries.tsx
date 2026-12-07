@@ -150,25 +150,30 @@ function EditEntryForm({ entry, onDone }: { entry: MyEntryView; onDone: () => vo
   const [region, setRegion] = useState(entry.region ?? "");
   const [clip, setClip] = useState<Clip | null>(null);
   const [dropCurrent, setDropCurrent] = useState(false);
+  const [audioError, setAudioError] = useState(false);
   const errors = state && !state.ok ? state.error.fieldErrors : undefined;
-  const saved = state?.ok === true;
+  const saved = state?.ok === true && !audioError;
   const busy = pending || saved;
 
-  // After the text is saved, apply the audio change, then close.
+  // After the text is saved, apply the audio change, then close. If that
+  // fails, stay open with an error; submitting again retries.
   const handled = useRef<unknown>(null);
   useEffect(() => {
     if (!saved || handled.current === state) return;
     handled.current = state;
     void (async () => {
-      if (clip) await uploadClip(entry.id, clip);
-      else if (dropCurrent && entry.audioPath) await removeAudioAction(entry.id);
-      onDone();
+      let audioOk = true;
+      if (clip) audioOk = await uploadClip(entry.id, clip);
+      else if (dropCurrent && entry.audioPath) audioOk = (await removeAudioAction(entry.id)).ok;
+      if (audioOk) onDone();
+      else setAudioError(true);
     })();
   }, [saved, state, clip, dropCurrent, entry.id, entry.audioPath, onDone]);
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
+    setAudioError(false);
     const data = new FormData(e.currentTarget);
     startTransition(() => formAction(data));
   }
@@ -178,6 +183,7 @@ function EditEntryForm({ entry, onDone }: { entry: MyEntryView; onDone: () => vo
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {state && !state.ok && !state.error.fieldErrors && <Notice tone="error">{state.error.message}</Notice>}
+      {audioError && <Notice tone="error">{t("audio.errors.editFailed")}</Notice>}
       <input type="hidden" name="formId" value={entry.id} />
       <p className="text-[0.9375rem] text-label-2">
         <span lang="dz">{entry.dz}</span> · {entry.en}

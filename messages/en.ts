@@ -187,6 +187,7 @@ export const en = {
       unsupported: "This browser can’t record audio. Choose a file instead.",
       upload: "The word was saved, but the recording couldn’t be uploaded. Add it again from My entries.",
       missing: "The recording wasn’t found. Upload it again.",
+      editFailed: "Your changes were saved, but the recording couldn’t be updated. Try again.",
     },
   },
   entries: {

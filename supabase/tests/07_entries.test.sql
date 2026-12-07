@@ -64,8 +64,8 @@ select is((select count(*)::int from public.find_duplicates(pg_temp.dialect('tsj
 select is((select is_mine from public.find_duplicates(pg_temp.dialect('tsj'), pg_temp.dz(), pg_temp.form())), false, 'not mine');
 select is((select count(*)::int from public.find_duplicates(pg_temp.dialect('tsj'), pg_temp.dz(), E'\u0F58\u0F0B\u0F58')), 0,
   'different form: no duplicate');
-select is((select count(*)::int from public.find_duplicates(pg_temp.dialect('brk'), pg_temp.dz(), pg_temp.form())), 0,
-  'other dialect: no duplicate');
+select throws_ok($$ select * from public.find_duplicates(pg_temp.dialect('brk'), pg_temp.dz(), pg_temp.form()) $$,
+  '42501', null, 'cannot probe a dialect you can''t write');
 reset role;
 select pg_temp.login(pg_temp.uid('c'));
 select is((select is_mine from public.find_duplicates(pg_temp.dialect('tsj'), pg_temp.dz(), pg_temp.form())), true, 'flags own form');

@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(3);
+select plan(4);
 
 create temp table ids (name text primary key, uid uuid);
 grant select on ids to public;
@@ -46,6 +46,15 @@ update public.dialect_forms set status = 'rejected', review_note = 'again', revi
 reset role;
 select is((select status::text from public.dialect_forms where id = (select id from f where name = 'admin_own')), 'rejected',
   'explicit review changes are not overridden');
+
+-- A contributor resubmitting without changing the text (e.g. only new audio) still resubmits.
+update public.dialect_forms set status = 'rejected', review_note = 'audio', reviewed_by = pg_temp.uid('admin2')
+ where id = (select id from f where name = 'c_own');
+select pg_temp.login(pg_temp.uid('c'));
+update public.dialect_forms set form = form, region = region where id = (select id from f where name = 'c_own');
+reset role;
+select is((select status::text from public.dialect_forms where id = (select id from f where name = 'c_own')), 'pending',
+  'an owner update with unchanged text resubmits');
 
 select * from finish();
 rollback;

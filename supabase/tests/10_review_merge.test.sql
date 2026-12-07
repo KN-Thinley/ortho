@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(18);
+select plan(22);
 
 create temp table ids (name text primary key, uid uuid);
 grant select on ids to public;
@@ -63,6 +63,8 @@ select throws_ok($$ select * from public.merge_lexemes(pg_temp.id('target'), pg_
 select throws_ok($$ select * from public.merge_lexemes(999999999, pg_temp.id('target')) $$, 'P0002', null, 'unknown source');
 select results_eq($$ select moved, dropped from public.merge_lexemes(pg_temp.id('source'), pg_temp.id('target')) $$,
   $$ values (1, 1) $$, 'moves forms and drops ones the target already has');
+select throws_ok($$ select public.review_form(pg_temp.id('t_ka'), 'rejected', 'late') $$, 'P0002', null,
+  'an already-reviewed form cannot be reviewed again from a stale queue');
 reset role;
 select is((select count(*)::int from public.lexemes where id = pg_temp.id('source')), 0, 'source lexeme is deleted');
 select is((select lexeme_id from public.dialect_forms where id = pg_temp.id('s_kha')), pg_temp.id('target'), 'unique form moved to target');
@@ -81,6 +83,24 @@ select * from public.merge_lexemes(pg_temp.id('own_lex'), pg_temp.id('target'));
 reset role;
 select is((select status::text from public.dialect_forms where id = pg_temp.id('own_form')), 'rejected',
   'merging does not resubmit the admin''s own rejected form');
+
+-- On a collision the better-reviewed form survives, and dropped clips are reported.
+with l as (insert into public.lexemes (dz, en, created_by) values (E'\u0F63', 'rm-a', pg_temp.uid('c')), (E'\u0F64', 'rm-b', pg_temp.uid('c')) returning id, en)
+insert into x select en, id from l;
+with v as (
+  insert into public.dialect_forms (lexeme_id, dialect_id, form, created_by, status, review_note)
+  values (pg_temp.id('rm-a'), (select id from public.dialects where code = 'tsj'), E'\u0F63', pg_temp.uid('c'), 'approved', null),
+         (pg_temp.id('rm-b'), (select id from public.dialects where code = 'tsj'), E'\u0F63', pg_temp.uid('c'), 'rejected', 'x')
+  returning id, lexeme_id)
+insert into x select case when lexeme_id = pg_temp.id('rm-a') then 'approved_src' else 'rejected_tgt' end, id from v;
+update public.dialect_forms set audio_path = pg_temp.uid('c')::text || '/' || id || '.webm' where id = pg_temp.id('rejected_tgt');
+select pg_temp.login(pg_temp.uid('admin'));
+select results_eq($$ select moved, dropped, dropped_audio from public.merge_lexemes(pg_temp.id('rm-a'), pg_temp.id('rm-b')) $$,
+  $$ values (1, 1, array[pg_temp.uid('c')::text || '/' || pg_temp.id('rejected_tgt') || '.webm']) $$,
+  'merge reports moved/dropped and the dropped clip paths');
+reset role;
+select is((select status::text from public.dialect_forms where id = pg_temp.id('approved_src')), 'approved', 'approved source form survives');
+select is((select lexeme_id from public.dialect_forms where id = pg_temp.id('approved_src')), pg_temp.id('rm-b'), '...and moved to the target');
 
 select * from finish();
 rollback;

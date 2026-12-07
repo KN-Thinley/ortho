@@ -116,3 +116,49 @@ test("my entries: see the reviewer's note, resubmit, delete; approved ones are l
     ["e2e two", "approved"],
   ]);
 });
+
+/** One second of 8 kHz, 8-bit mono silence. */
+function silentWav(): Buffer {
+  const samples = 8000;
+  const b = Buffer.alloc(44 + samples, 0x80);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + samples, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(8000, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(samples, 40);
+  return b;
+}
+
+test("resubmitting with only a new recording works, and a failed upload keeps the sheet open", async ({ page }) => {
+  await addWord(page, word(), "e2e audio only", word());
+  await page.getByRole("button", { name: "Save word" }).click();
+  await expect(page.getByText("Saved.", { exact: false })).toBeVisible();
+  const db = adminClient();
+  const { data: row } = await db.from("dialect_forms").select("id").eq("created_by", user.id).single();
+  await db.from("dialect_forms").update({ status: "rejected", review_note: "Please add a recording" }).eq("id", row!.id);
+
+  await gotoHydrated(page, "/entries", "main button");
+  await page.getByRole("button", { name: "Edit: e2e audio only" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit entry" });
+  await edit.locator("input[type=file]").setInputFiles({ name: "clip.wav", mimeType: "audio/wav", buffer: silentWav() });
+
+  await page.route("**/storage/v1/object/audio/**", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await edit.getByRole("button", { name: "Save and resubmit" }).click();
+  await expect(edit.getByText("the recording couldn’t be updated", { exact: false })).toBeVisible();
+  await expect(edit).toBeVisible();
+
+  await page.unroute("**/storage/v1/object/audio/**");
+  await edit.getByRole("button", { name: "Save and resubmit" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const { data } = await db.from("dialect_forms").select("status, audio_path").eq("id", row!.id).single();
+  expect(data!.status).toBe("pending");
+  expect(data!.audio_path).toBe(`${user.id}/${row!.id}.wav`);
+});

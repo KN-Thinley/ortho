@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { attachAudio } from "@/lib/dal/audio";
 import { submitEntry } from "@/lib/dal/entries";
 import { listPendingForms, mergeLexemes, reviewForm, searchLexemes, updateLexeme } from "@/lib/dal/review";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
@@ -34,6 +35,12 @@ afterAll(async () => {
 });
 
 describe("review", () => {
+  it("a stale queue can't re-review a form", async () => {
+    const s = await submit("review-stale");
+    await reviewForm(admin.client, { formId: s.formId, decision: "rejected", note: "first" });
+    expect(await reviewForm(admin.client, { formId: s.formId, decision: "approved" })).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
   it("lists pending forms oldest first with the contributor's name; reviewing removes them", async () => {
     const a = await submit("review-a");
     const b = await submit("review-b");
@@ -84,5 +91,31 @@ describe("lexemes", () => {
     const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", x.formId).single();
     expect(data!.lexeme_id).toBe(y.lexemeId);
     expect(await mergeLexemes(admin.client, x.lexemeId, y.lexemeId)).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("a merge keeps the approved copy of a shared form and deletes the dropped copy's clip", async () => {
+    const form = word();
+    const make = async (en: string) => {
+      const r = await submitEntry(contributor.client, { dialectId, dz: word(), en: `${en}-${tag}`, form, confirmDuplicate: true });
+      if (!r.ok || r.data.status !== "created") throw new Error("setup");
+      const { data } = await serviceClient().from("dialect_forms").select("lexeme_id").eq("id", r.data.formId).single();
+      return { formId: r.data.formId, lexemeId: data!.lexeme_id };
+    };
+    const source = await make("lex-clip-src");
+    const target = await make("lex-clip-tgt");
+    const path = `${contributor.id}/${target.formId}.webm`;
+    const { error } = await contributor.client.storage
+      .from("audio")
+      .upload(path, new Blob([new Uint8Array(64)], { type: "audio/webm" }), { contentType: "audio/webm" });
+    expect(error).toBeNull();
+    expect(await attachAudio(contributor.client, contributor.id, target.formId, path)).toEqual({ ok: true, data: undefined });
+    await reviewForm(admin.client, { formId: source.formId, decision: "approved" });
+    await reviewForm(admin.client, { formId: target.formId, decision: "rejected", note: "x" });
+
+    expect(await mergeLexemes(admin.client, source.lexemeId, target.lexemeId)).toEqual({ ok: true, data: { moved: 1, dropped: 1 } });
+    const { data: kept } = await serviceClient().from("dialect_forms").select("status, lexeme_id").eq("id", source.formId).single();
+    expect(kept).toEqual({ status: "approved", lexeme_id: target.lexemeId });
+    const { data: files } = await serviceClient().storage.from("audio").list(contributor.id, { search: `${target.formId}.webm` });
+    expect(files).toEqual([]);
   });
 });

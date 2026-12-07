@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { removeObject } from "@/lib/dal/audio";
 import { normalizeDz, normalizeEn } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import type { PartOfSpeech } from "@/lib/entries/schemas";
@@ -125,5 +126,7 @@ export async function mergeLexemes(
   const { data, error } = await db.rpc("merge_lexemes", { p_source: sourceId, p_target: targetId });
   if (error) return adminFailure(error, t("lexemes.errors.gone"));
   const row = data[0];
+  // Clips of dropped forms are no longer referenced by any row.
+  await Promise.all(row.dropped_audio.map((path) => removeObject(db, path)));
   return ok({ moved: row.moved, dropped: row.dropped });
 }
