@@ -44,3 +44,7 @@ next-env.d.ts
 
 # generated-types scratch file
 lib/supabase/*.tmp
+
+# playwright
+/test-results/
+/playwright-report/
