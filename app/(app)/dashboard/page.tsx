@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card } from "@/components/ui/Card";
-import { listDialects } from "@/lib/dal/dialects";
+import { listWritableDialects } from "@/lib/dal/dialects";
 import { requireUser } from "@/lib/dal/session";
 import { t } from "@/messages";
 
@@ -17,9 +17,7 @@ export default function DashboardPage() {
 
 async function DashboardContent() {
   const user = await requireUser();
-  const dialects = (await listDialects()).filter(
-    (d) => d.isActive && (user.role === "admin" || user.dialectIds.includes(d.id)),
-  );
+  const dialects = await listWritableDialects(user);
 
   return (
     <div className="flex flex-col gap-6">

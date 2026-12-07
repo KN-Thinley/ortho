@@ -45,6 +45,8 @@ export const en = {
   nav: {
     main: "Main",
     dashboard: "Dashboard",
+    addWord: "Add word",
+    myEntries: "My entries",
     users: "Users",
     account: "Account",
   },

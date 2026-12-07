@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/lib/cx";
+import { currentHref } from "@/lib/nav";
 
 export type NavLink = { href: string; label: string };
 
 export function NavLinks({ links }: { links: NavLink[] }) {
-  const pathname = usePathname();
+  const active = currentHref(usePathname(), links.map((l) => l.href));
   return (
     <ul className="flex gap-1 overflow-x-auto">
       {links.map(({ href, label }) => {
-        const current = pathname === href || pathname.startsWith(`${href}/`);
+        const current = href === active;
         return (
           <li key={href}>
             <Link

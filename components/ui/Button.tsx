@@ -1,3 +1,5 @@
+"use client";
+
 import type { ButtonHTMLAttributes } from "react";
 import { cx } from "@/lib/cx";
 
@@ -34,17 +36,25 @@ export function Button({
   disabled,
   className,
   children,
+  onClick,
   ...rest
 }: ButtonProps) {
   return (
     <button
       {...rest}
-      disabled={disabled || pending}
+      // While pending the button stays focusable (a disabled button drops
+      // focus to <body>) but ignores presses.
+      disabled={disabled}
+      aria-disabled={pending || undefined}
       aria-busy={pending || undefined}
+      onClick={(e) => {
+        if (pending) return e.preventDefault();
+        onClick?.(e);
+      }}
       className={cx(
         "relative inline-flex select-none items-center justify-center gap-2 rounded-control font-semibold",
         "transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] active:duration-75",
-        "disabled:cursor-not-allowed disabled:opacity-45",
+        "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-progress aria-disabled:opacity-70",
         VARIANTS[variant],
         SIZES[size],
         className,
