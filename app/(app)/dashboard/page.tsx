@@ -30,7 +30,7 @@ async function DashboardContent() {
       <Card>
         {dialects.length ? (
           <p className="text-[0.9375rem]">
-            {t("dashboard.dialects", { list: "" })}
+            {t("dashboard.dialectsLabel")}:{" "}
             {dialects.map((d, i) => (
               <span key={d.id}>
                 {i > 0 && ", "}

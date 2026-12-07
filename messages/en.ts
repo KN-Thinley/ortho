@@ -49,7 +49,7 @@ export const en = {
     greeting: "Welcome, {name}",
     roleAdmin: "Administrator",
     roleContributor: "Contributor",
-    dialects: "You can add words in: {list}",
+    dialectsLabel: "You can add words in",
     noDialects: "No dialects assigned yet. Ask an administrator.",
     comingSoon: "Your word counts will appear here.",
   },

@@ -1,4 +1,5 @@
 import { NavLinks } from "@/components/shell/NavLinks";
+import { Button } from "@/components/ui/Button";
 import { signOut } from "@/lib/auth/actions";
 import { getCurrentUser } from "@/lib/dal/session";
 import { navFor } from "@/lib/nav";
@@ -18,12 +19,9 @@ export async function AccountArea() {
       </nav>
       <form action={signOut} className="ml-auto flex shrink-0 items-center gap-3">
         <span className="hidden text-footnote text-label-2 sm:inline">{user.displayName}</span>
-        <button
-          type="submit"
-          className="min-h-11 rounded-full px-3 text-[0.9375rem] font-medium text-accent transition-transform duration-150 hover:bg-fill active:scale-[0.97]"
-        >
+        <Button type="submit" variant="plain" className="rounded-full px-3 font-medium">
           {t("auth.signOut")}
-        </button>
+        </Button>
       </form>
     </>
   );
