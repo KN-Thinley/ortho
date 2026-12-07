@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { adminClient, createTestUser, deleteTestUser, gotoLogin, signIn, type TestUser } from "./helpers";
+import { adminClient, createTestUser, gotoLogin, signIn, type TestUser } from "./helpers";
 
 async function signInReady(page: Page, user: TestUser) {
   await adminClient().from("profiles").update({ must_change_password: false }).eq("id", user.id);
