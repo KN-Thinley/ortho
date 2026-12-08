@@ -13,6 +13,7 @@ import {
 } from "react";
 import { DzPalette } from "@/components/dz/DzPalette";
 import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
@@ -23,7 +24,7 @@ import { MAX_IMPORT_BYTES } from "@/lib/docx/limits";
 import { normalizeDz } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import { entryRowSchema } from "@/lib/entries/schemas";
-import { isBlankRow, repeatedRows } from "@/lib/entries/table";
+import { isBlankRow, matchesEntrySearch, repeatedRows } from "@/lib/entries/table";
 import { t } from "@/messages";
 import { checkFormsAction, createEntriesAction, deleteEntryAction, updateEntryRowAction } from "../actions";
 
@@ -89,6 +90,8 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
   const [dialectId, setDialectId] = useState(String(dialects[0].id));
   const dialect = dialects.find((d) => String(d.id) === dialectId) ?? dialects[0];
   const firstKey = useId();
+  const [searchText, setSearchText] = useState("");
+  const searchQuery = searchText.trim();
 
   // Rows live in a ref as well as state: saves run after awaits and must
   // read the latest values, not the ones from the render that started them.
@@ -112,6 +115,7 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
   const tableRef = useRef<HTMLTableElement>(null);
 
   const visible = rows.filter((r) => r.dialectId === dialect.id);
+  const filtered = visible.filter((row) => matchesEntrySearch(row, searchQuery));
   const { matchesFor, forget } = useFormMatches(dialect.id, visible.map((r) => r.form));
   const drafts = visible.filter((r) => !r.formId);
   const draftRepeats = new Map(repeatedRows(drafts).map((other, i) => [drafts[i].key, other !== null]));
@@ -204,6 +208,7 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
 
   /** A blank row at the top for the next word (reusing one that's already blank). */
   function newRow() {
+    setSearchText("");
     const top = rowsRef.current.find((r) => r.dialectId === dialect.id);
     if (top && !top.formId && isBlankRow(top)) {
       focusNext.current = top.key;
@@ -328,6 +333,40 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
       </div>
 
+      <form
+        role="search"
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+        }}
+      >
+        <Field
+          className="min-w-0 flex-[1_1_14rem]"
+          label={t("entries.table.searchLabel")}
+          type="search"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          placeholder={t("entries.table.searchPlaceholder", { dialect: dialect.nameEn })}
+          autoComplete="off"
+          spellCheck={false}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+          }}
+        />
+        <Button type="submit">{t("entries.table.search")}</Button>
+        {searchText && (
+          <Button type="button" variant="secondary" onClick={() => setSearchText("")}>
+            {t("entries.table.clearSearch")}
+          </Button>
+        )}
+      </form>
+      <p className="text-footnote text-label-3">{t("entries.table.searchHint")}</p>
+      {searchQuery && (
+        <p role="status" className="text-footnote text-label-2">
+          {filtered.length ? t("entries.resultsCount", { count: filtered.length }) : t("entries.table.noSearchResults")}
+        </p>
+      )}
+
       <DzPalette />
 
       <table ref={tableRef} aria-label={t("entries.table.label")} className="w-full border-separate border-spacing-0 max-sm:block">
@@ -347,7 +386,7 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
           </tr>
         </thead>
         <tbody className="max-sm:flex max-sm:flex-col max-sm:gap-3">
-          {visible.map((row) => (
+          {filtered.map((row) => (
             <TableRow
               key={row.key}
               row={row}

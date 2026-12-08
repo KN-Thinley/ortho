@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlankRow, repeatedRows } from "@/lib/entries/table";
+import { isBlankRow, matchesEntrySearch, repeatedRows } from "@/lib/entries/table";
 
 const KA = String.fromCodePoint(0x0f40);
 const SHAD = String.fromCodePoint(0x0f0d);
@@ -15,5 +15,24 @@ describe("entry table rows", () => {
   it("finds Tshangla spellings repeated within the table, ignoring a closing shad", () => {
     const rows = [row({ form: KA }), row({ form: "x" }), row({ form: `${KA}${SHAD} ` }), row({}), row({})];
     expect(repeatedRows(rows)).toEqual([2, null, 0, null, null]);
+  });
+});
+
+
+describe("entry table search", () => {
+  const word = row({ dz: "རྫོང་ཁ", form: "ཀ་ཁ", en: "Language" });
+
+  it("matches Dzongkha and dialect substrings with normalized pasted text", () => {
+    for (const query of ["རྫོང", " རྫོང\u0F0C\u200Bཁ། ", "རྫོང་ཁ".normalize("NFD"), "ཀ་ཁ་"]) {
+      expect(matchesEntrySearch(word, query)).toBe(true);
+    }
+    expect(matchesEntrySearch(word, "མི")).toBe(false);
+  });
+
+  it("matches English without case sensitivity and treats empty input as no filter", () => {
+    expect(matchesEntrySearch(word, " LANG ")).toBe(true);
+    expect(matchesEntrySearch(word, "water")).toBe(false);
+    expect(matchesEntrySearch(word, "  ")).toBe(true);
+    expect(matchesEntrySearch(word, "།")).toBe(false);
   });
 });

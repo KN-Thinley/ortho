@@ -1,4 +1,4 @@
-import { normalizeDz } from "@/lib/dz/normalize";
+import { normalizeDz, normalizeEn } from "@/lib/dz/normalize";
 
 /** The typed values of one row of the entry table. */
 type Values = { dz: string; form: string; en: string; note: string };
@@ -13,4 +13,15 @@ export function repeatedRows(rows: Pick<Values, "form">[]): (number | null)[] {
     if (key) byForm.set(key, [...(byForm.get(key) ?? []), i]);
   });
   return rows.map((r, i) => (byForm.get(normalizeDz(r.form)) ?? []).find((j) => j !== i) ?? null);
+}
+
+/** Search the loaded words using the same normalization as stored spellings. */
+export function matchesEntrySearch(row: Pick<Values, "dz" | "form" | "en">, query: string): boolean {
+  const en = normalizeEn(query);
+  if (!en) return true;
+  const dz = normalizeDz(query);
+  return Boolean(
+    (dz && (normalizeDz(row.dz).includes(dz) || normalizeDz(row.form).includes(dz))) ||
+    normalizeEn(row.en).includes(en),
+  );
 }

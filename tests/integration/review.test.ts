@@ -76,6 +76,15 @@ describe("lexemes", () => {
     expect(await searchLexemes(admin.client, "%*_")).toBeInstanceOf(Array);
   });
 
+  it("finds Dzongkha substrings with pasted spacing, tsheg variants, and trailing punctuation", async () => {
+    const x = await submit("lex-dz-search", "རྫོང་ཁ");
+    for (const query of ["རྫོང", "རྫོང་ཁ", "  རྫོང་\u200Bཁ།  ", "རྫོང\u0F0Cཁ་", "རྫོང་ཁ".normalize("NFD")]) {
+      const matches = await searchLexemes(admin.client, query);
+      expect(matches.map((row) => row.id)).toContain(x.lexemeId);
+    }
+    expect((await searchLexemes(admin.client, "མི་འདྲ་བ")).map((row) => row.id)).not.toContain(x.lexemeId);
+  });
+
   it("edits a lexeme, refusing a clash with another one", async () => {
     const x = await submit("lex-edit-x");
     const y = await submit("lex-edit-y");

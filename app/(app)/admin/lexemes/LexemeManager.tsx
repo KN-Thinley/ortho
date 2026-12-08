@@ -25,19 +25,60 @@ export function LexemeManager({ rows, query, truncated }: { rows: LexemeRow[]; q
   const [sheet, setSheet] = useState<SheetState>({ kind: "none" });
   const [notice, setNotice] = useState<string | null>(null);
   const close = () => setSheet({ kind: "none" });
-  const { value, setValue, searching } = useUrlSearch(query);
+  const { replace } = useRouter();
+  const pathname = usePathname();
+  const [searching, startSearch] = useTransition();
+  const [searchText, setSearchText] = useState(query);
+  const [composing, setComposing] = useState(false);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    const value = searchText.trim();
+    if (composing || value === query.trim()) return;
+    searchTimer.current = setTimeout(() => {
+      const url = value ? `${pathname}?q=${encodeURIComponent(value)}` : pathname;
+      startSearch(() => replace(url, { scroll: false }));
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(searchTimer.current);
+  }, [searchText, composing, query, pathname, replace]);
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (composing) return;
+    clearTimeout(searchTimer.current);
+    const value = searchText.trim();
+    const url = value ? `${pathname}?q=${encodeURIComponent(value)}` : pathname;
+    startSearch(() => replace(url, { scroll: false }));
+  }
 
   return (
     <div className="flex flex-col gap-4">
-      <Field
-        label={t("lexemes.searchLabel")}
-        type="search"
-        placeholder={t("lexemes.searchPlaceholder")}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-      />
+      <form role="search" onSubmit={search} className="flex items-end gap-3">
+        <Field
+          className="min-w-0 flex-1"
+          label={t("lexemes.searchLabel")}
+          name="q"
+          type="search"
+          placeholder={t("lexemes.searchPlaceholder")}
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={(event) => {
+            setSearchText(event.currentTarget.value);
+            setComposing(false);
+          }}
+          maxLength={200}
+          autoComplete="off"
+          spellCheck={false}
+          onKeyDown={(event) => {
+            // Enter used to finish an IME composition must not submit the form.
+            if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+          }}
+        />
+        <Button type="submit" pending={searching} className="shrink-0">
+          {t("lexemes.search")}
+        </Button>
+      </form>
       {notice && <Notice tone="success">{notice}</Notice>}
 
       <div className={cx("transition-opacity duration-150", searching && "opacity-60")} aria-busy={searching}>
@@ -113,23 +154,6 @@ export function LexemeManager({ rows, query, truncated }: { rows: LexemeRow[]; q
       </Sheet>
     </div>
   );
-}
-
-/** Search box state mirrored into ?q= (debounced), so results are server-rendered and shareable. */
-function useUrlSearch(initial: string) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [value, setValue] = useState(initial);
-  const [searching, start] = useTransition();
-  useEffect(() => {
-    if (value === initial) return;
-    const timer = setTimeout(() => {
-      const url = value.trim() ? `${pathname}?q=${encodeURIComponent(value.trim())}` : pathname;
-      start(() => router.replace(url, { scroll: false }));
-    }, SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [value, initial, pathname, router]);
-  return { value, setValue, searching };
 }
 
 function EditLexemeForm({ row, onDone }: { row: LexemeRow; onDone: () => void }) {
