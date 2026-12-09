@@ -14,7 +14,14 @@ describe("isTibetanText", () => {
     [`${KA}\u200B${KA}`, true], // zero-width space allowed
     ["dzongkha", false],
     ["ཁ་ a", false],
-    ["ཁ1", false],
+    ["ཁ1", true], // digits allowed
+    ["ཁ་ཁ?", true], // ASCII punctuation and symbols allowed
+    ["(ཁ་ཁ) / ཀ-ཁ, \"ཀ\" 'ཁ' [ཀ] {ཁ} ཀ! ཁ; ཀ: ཁ.", true],
+    ["\u201CཁཀA\u201D", false], // Latin letter still rejected
+    ["\u201Cཁ་ཁ\u201D \u2018ཀ\u2019 ཀ\u2013ཁ ཀ\u2014ཁ ཀ\u2026", true], // curly quotes, dashes, ellipsis
+    ["Zཀ", false],
+    ["? ( )", false], // symbols only: no letter
+    ["ཀ\u00E9", false], // accented Latin rejected
     ["", false],
     ["   ", false],
     ["།", false], // punctuation only: no letter

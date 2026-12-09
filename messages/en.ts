@@ -281,7 +281,7 @@ export const en = {
     status_approved: "Approved",
     status_rejected: "Needs changes",
     errors: {
-      dzScript: "Use Dzongkha script only.",
+      dzScript: "Use Dzongkha script (punctuation and numbers are fine, but no English letters).",
       dzTooLong: "Keep it under 200 characters.",
       required: "Required.",
       enTooLong: "Keep it under 200 characters.",

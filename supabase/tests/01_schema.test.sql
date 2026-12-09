@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(16);
 
 select has_extension('pg_trgm', 'pg_trgm installed');
 select enum_has_labels('public', 'user_role', array['admin', 'contributor']);
@@ -23,6 +23,9 @@ select results_eq(
 -- dz_text domain
 select lives_ok($$ select 'རྫོང་ཁ།'::public.dz_text $$, 'dz_text accepts Dzongkha with shad');
 select throws_ok($$ select 'dzongkha'::public.dz_text $$, '23514', null, 'dz_text rejects Latin');
+select lives_ok($$ select E'(\u0F40\u0F0B\u0F41)?'::public.dz_text $$, 'dz_text accepts ASCII punctuation with Tibetan');
+select throws_ok($$ select E'\u0F40a'::public.dz_text $$, '23514', null, 'dz_text rejects Latin mixed with Tibetan');
+select throws_ok($$ select '?()'::public.dz_text $$, '23514', null, 'dz_text rejects symbols only');
 select throws_ok($$ select '།'::public.dz_text $$, '23514', null, 'dz_text rejects punctuation only');
 select throws_ok($$ select E'ི'::public.dz_text $$, '23514', null, 'dz_text rejects a lone vowel sign');
 select throws_ok($$ select repeat('ཀ', 201)::public.dz_text $$, '23514', null, 'dz_text rejects > 200 chars');
