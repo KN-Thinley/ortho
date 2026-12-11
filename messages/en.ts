@@ -241,6 +241,7 @@ export const en = {
       importedSaved: "Added and saved {count} rows from {file}.",
       importTruncated: "Only the first {max} rows were added.",
       notSaved: "Some rows couldn’t be saved. They’re marked below.",
+      restored: "Brought back unsaved rows kept in this browser ({count}). Saving them now.",
       showing: "Showing your latest {count} entries. Older ones are in My entries.",
     },
     import: {

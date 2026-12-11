@@ -316,6 +316,8 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: undefined;
       };
+      dz_terms: { Args: { t: string }; Returns: string[] };
+      en_terms: { Args: { t: string }; Returns: string[] };
       find_dz_matches: {
         Args: { p_dialect_id: number; p_words: string[] };
         Returns: {

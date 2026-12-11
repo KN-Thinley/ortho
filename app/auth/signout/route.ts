@@ -15,7 +15,11 @@ async function handle(request: NextRequest) {
   const reason = request.nextUrl.searchParams.get("reason");
   const target = new URL("/login", request.url);
   if (reason && REASONS.has(reason)) target.searchParams.set("reason", reason);
-  return NextResponse.redirect(target, { status: 303 });
+  const response = NextResponse.redirect(target, { status: 303 });
+  // Drop words kept in this browser before they were saved (lib/entries/drafts.ts):
+  // they belong to the account that just left, e.g. on a shared computer.
+  response.headers.set("Clear-Site-Data", '"storage"');
+  return response;
 }
 
 export const GET = handle;

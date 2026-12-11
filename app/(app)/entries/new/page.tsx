@@ -35,7 +35,7 @@ async function NewEntryContent() {
     );
   }
   const entries = await listMyEntries(await createClient(), user.id);
-  return <EntryTable dialects={dialects} entries={entries} />;
+  return <EntryTable userId={user.id} dialects={dialects} entries={entries} />;
 }
 
 function FormSkeleton() {

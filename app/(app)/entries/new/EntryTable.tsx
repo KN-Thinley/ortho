@@ -23,6 +23,7 @@ import type { DzMatch, EnMatch, FormMatch, MyEntry } from "@/lib/dal/entries";
 import { MAX_IMPORT_BYTES } from "@/lib/docx/limits";
 import { dzTerms, enTerms } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
+import { draftsOf, readDrafts, restoreDrafts, writeDrafts } from "@/lib/entries/drafts";
 import { entryRowSchema } from "@/lib/entries/schemas";
 import { isBlankRow, matchesEntrySearch, repeatedRows } from "@/lib/entries/table";
 import { t } from "@/messages";
@@ -86,7 +87,7 @@ function fromEntry(e: MyEntry): Row {
 let seq = 0;
 const blankRow = (dialectId: number, key = `new-${++seq}`): Row => ({ key, dialectId, dz: "", form: "", en: "", note: "" });
 
-export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entries: MyEntry[] }) {
+export function EntryTable({ userId, dialects, entries }: { userId: string; dialects: DialectDTO[]; entries: MyEntry[] }) {
   const [dialectId, setDialectId] = useState(String(dialects[0].id));
   const dialect = dialects.find((d) => String(d.id) === dialectId) ?? dialects[0];
   const firstKey = useId();
@@ -131,6 +132,31 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
   };
   const unsaved = rows.some((r) => r.saving || hasUnsaved(r));
   const columnLabel = (col: Column) => (col === "form" ? dialect.nameEn : t(`entries.table.${col}`));
+
+  // Words not saved yet are kept in this browser (lib/entries/drafts.ts).
+  // After loading, put back what an earlier visit left unsaved and save it;
+  // from then on, keep the unsaved rows in step with the table.
+  const draftsReady = useRef(false);
+  useEffect(() => {
+    if (draftsReady.current) return; // once, also under Strict Mode's re-run
+    draftsReady.current = true;
+    const kept = readDrafts(userId);
+    if (!kept.length) return;
+    const { rows: merged, restored } = restoreDrafts(rowsRef.current, kept, (id) => blankRow(id));
+    if (!restored.length) return writeDrafts(userId, draftsOf(merged));
+    setRows(() => merged);
+    const firstDialect = merged.find((r) => r.key === restored[0])?.dialectId;
+    if (firstDialect !== undefined && !merged.some((r) => r.dialectId === dialect.id && restored.includes(r.key))) {
+      setDialectId(String(firstDialect));
+    }
+    setMessage({ tone: "success", text: t("entries.table.restored", { count: restored.length }) });
+    for (const key of restored) schedule(key, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once after hydration; reads the latest rows through rowsRef
+  }, []);
+  useEffect(() => {
+    // rowsRef, not rows: right after a restore, rows is still the previous render's.
+    if (draftsReady.current) writeDrafts(userId, draftsOf(rowsRef.current));
+  }, [rows, userId]);
 
   // Warn before leaving with a row that isn't saved yet.
   useEffect(() => {
