@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { removeObject } from "@/lib/dal/audio";
-import { normalizeDz } from "@/lib/dz/normalize";
+import { normalizeDz, normalizeEn } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import type { EntryRow, PartOfSpeech, UpdateEntryInput } from "@/lib/entries/schemas";
 import type { Database } from "@/lib/supabase/database.types";
@@ -28,6 +28,9 @@ export type FormMatch = {
 
 /** An existing entry whose word has the same Dzongkha. Never says who submitted it. */
 export type DzMatch = Omit<FormMatch, "formNorm"> & { dzNorm: string };
+
+/** An existing entry whose word has the same English. Never says who submitted it. */
+export type EnMatch = Omit<FormMatch, "formNorm"> & { enNorm: string };
 
 function entryFailure<T>(error: PgError): ActionResult<T> {
   switch (error?.code) {
@@ -83,6 +86,23 @@ export async function findDzMatches(db: Db, dialectId: number, words: string[]):
   if (error) throw error;
   return data.map((m) => ({
     dzNorm: m.dz_norm,
+    entryNo: m.entry_no,
+    dz: m.dz,
+    en: m.en,
+    form: m.form,
+    status: m.status,
+    isMine: m.is_mine,
+  }));
+}
+
+/** Existing entries in this dialect whose word has any of these English texts (normalized). */
+export async function findEnMatches(db: Db, dialectId: number, texts: string[]): Promise<EnMatch[]> {
+  const normalized = [...new Set(texts.map(normalizeEn))].filter(Boolean);
+  if (!normalized.length) return [];
+  const { data, error } = await db.rpc("find_en_matches", { p_dialect_id: dialectId, p_texts: normalized });
+  if (error) throw error;
+  return data.map((m) => ({
+    enNorm: m.en_norm,
     entryNo: m.entry_no,
     dz: m.dz,
     en: m.en,

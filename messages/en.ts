@@ -232,7 +232,7 @@ export const en = {
       unsaved: "Not saved yet",
       locked: "Approved. It can’t be changed.",
       exists: "Already exists",
-      existsAs: "No. {no} · {word}{en}",
+      existsNo: "No. {no}",
       yours: "yours",
       repeated: "Also in another new row",
       import: "Import .docx",

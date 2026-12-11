@@ -328,6 +328,18 @@ export type Database = {
           status: Database["public"]["Enums"]["form_status"];
         }[];
       };
+      find_en_matches: {
+        Args: { p_dialect_id: number; p_texts: string[] };
+        Returns: {
+          dz: string;
+          en: string;
+          en_norm: string;
+          entry_no: number;
+          form: string;
+          is_mine: boolean;
+          status: Database["public"]["Enums"]["form_status"];
+        }[];
+      };
       find_form_matches: {
         Args: { p_dialect_id: number; p_forms: string[] };
         Returns: {

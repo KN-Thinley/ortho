@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachAudio, prepareAudioUpload, removeAudio, signAudioUrls } from "@/lib/dal/audio";
-import { deleteEntry, findDzMatches, findFormMatches, listMyEntries, submitEntries, updateEntry, updateEntryRow } from "@/lib/dal/entries";
+import { deleteEntry, findDzMatches, findEnMatches, findFormMatches, listMyEntries, submitEntries, updateEntry, updateEntryRow } from "@/lib/dal/entries";
 import type { EntryRow } from "@/lib/entries/schemas";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
 
@@ -93,6 +93,17 @@ describe("findDzMatches", () => {
     const matches = await findDzMatches(bob.client, dialectId, [`${dz}\u0F0D `, "not tibetan"]);
     expect(matches).toEqual([expect.objectContaining({ dz, form, en: "cloud", status: "pending", isMine: false })]);
     expect(await findDzMatches(bob.client, dialectId, [])).toEqual([]);
+  });
+});
+
+describe("findEnMatches", () => {
+  it("finds another contributor's entry with the same English, ignoring case and spacing", async () => {
+    const dz = word();
+    const en = `river ${Math.random().toString(36).slice(2, 8)}`;
+    await create(alice, { dz, en });
+    const matches = await findEnMatches(bob.client, dialectId, [`  ${en.toUpperCase()} `, ""]);
+    expect(matches).toEqual([expect.objectContaining({ dz, en, status: "pending", isMine: false })]);
+    expect(await findEnMatches(bob.client, dialectId, ["", "  "])).toEqual([]);
   });
 });
 

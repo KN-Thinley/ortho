@@ -6,11 +6,13 @@ import { attachAudio, prepareAudioUpload, removeAudio } from "@/lib/dal/audio";
 import {
   deleteEntry,
   findDzMatches,
+  findEnMatches,
   findFormMatches,
   submitEntries,
   updateEntry,
   updateEntryRow,
   type DzMatch,
+  type EnMatch,
   type FormMatch,
   type RowOutcome,
 } from "@/lib/dal/entries";
@@ -60,6 +62,19 @@ export async function checkDzAction(dialectId: number, words: string[]): Promise
   const valid = words.filter((w): w is string => typeof w === "string" && w.length <= 200);
   try {
     return await findDzMatches(await createClient(), dialect.data, valid);
+  } catch {
+    return null; // a warning only: the table retries, and never blocks entry over it
+  }
+}
+
+/** Existing entries with these English texts, for the "already exists" warning; null if the check failed. */
+export async function checkEnAction(dialectId: number, texts: string[]): Promise<EnMatch[] | null> {
+  await requireUser();
+  const dialect = dialectIdSchema.safeParse(dialectId);
+  if (!dialect.success || !Array.isArray(texts) || texts.length > MAX_ROWS) return [];
+  const valid = texts.filter((v): v is string => typeof v === "string" && v.length <= 200);
+  try {
+    return await findEnMatches(await createClient(), dialect.data, valid);
   } catch {
     return null; // a warning only: the table retries, and never blocks entry over it
   }

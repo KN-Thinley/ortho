@@ -21,6 +21,11 @@ describe("entry table rows", () => {
     const rows = [row({ dz: KA, form: "a" }), row({ dz: `${KA}${SHAD}`, form: "b" }), row({ form: KA })];
     expect(repeatedRows(rows, "dz")).toEqual([1, 0, null]);
   });
+
+  it("finds English repeated within the table, ignoring case and spacing", () => {
+    const rows = [row({ en: "Water" }), row({ en: " water  " }), row({ en: "milk" }), row({})];
+    expect(repeatedRows(rows, "en")).toEqual([1, 0, null, null]);
+  });
 });
 
 

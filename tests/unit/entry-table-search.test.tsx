@@ -6,7 +6,7 @@ import { EntryTable } from "@/app/(app)/entries/new/EntryTable";
 import type { MyEntry } from "@/lib/dal/entries";
 
 vi.mock("@/app/(app)/entries/actions", () => ({
-  checkDzAction: vi.fn().mockResolvedValue([]), checkFormsAction: vi.fn().mockResolvedValue([]), createEntriesAction: vi.fn(),
+  checkDzAction: vi.fn().mockResolvedValue([]), checkEnAction: vi.fn().mockResolvedValue([]), checkFormsAction: vi.fn().mockResolvedValue([]), createEntriesAction: vi.fn(),
   deleteEntryAction: vi.fn(), updateEntryRowAction: vi.fn(),
 }));
 vi.mock("@/components/ui/Sheet", () => ({ Sheet: () => null }));

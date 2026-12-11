@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(33);
+select plan(37);
 
 insert into public.dialects (code, name_en, name_dz) values ('brk', 'Brokpa', E'\u0F60\u0F56\u0FB2\u0F7C\u0F42\u0F0B\u0F54');
 create temp table ids (name text primary key, uid uuid);
@@ -127,6 +127,18 @@ select throws_ok($$ select * from public.find_dz_matches(pg_temp.dialect('brk'),
   '42501', null, 'cannot probe Dzongkha in a dialect you can''t write');
 reset role;
 select ok(not has_function_privilege('anon', 'public.find_dz_matches(smallint, text[])', 'execute'), 'anon cannot call find_dz_matches');
+
+-- ---------- find_en_matches ----------
+select pg_temp.login(pg_temp.uid('c2'));
+select is((select (entry_no, is_mine)::text from public.find_en_matches(pg_temp.dialect('tsj'), array['  WATER ']) limit 1),
+  ((pg_temp.got('a')).entry_no, false)::text,
+  'finds another contributor''s pending entry with the same English (case and spacing ignored), oldest first');
+select is((select count(*)::int from public.find_en_matches(pg_temp.dialect('tsj'), array['', '  '])), 0,
+  'blank English never matches words without English');
+select throws_ok($$ select * from public.find_en_matches(pg_temp.dialect('brk'), array['water']) $$,
+  '42501', null, 'cannot probe English in a dialect you can''t write');
+reset role;
+select ok(not has_function_privilege('anon', 'public.find_en_matches(smallint, text[])', 'execute'), 'anon cannot call find_en_matches');
 select pg_temp.login(pg_temp.uid('c'));
 select is((select is_mine from public.find_form_matches(pg_temp.dialect('tsj'), array[pg_temp.form()])), true, 'flags own entry');
 reset role;
