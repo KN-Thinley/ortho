@@ -5,10 +5,12 @@ import { fail, failValidation, ok, type ActionResult } from "@/lib/action-result
 import { attachAudio, prepareAudioUpload, removeAudio } from "@/lib/dal/audio";
 import {
   deleteEntry,
+  findDzMatches,
   findFormMatches,
   submitEntries,
   updateEntry,
   updateEntryRow,
+  type DzMatch,
   type FormMatch,
   type RowOutcome,
 } from "@/lib/dal/entries";
@@ -45,6 +47,19 @@ export async function checkFormsAction(dialectId: number, forms: string[]): Prom
   const spellings = forms.filter((f): f is string => typeof f === "string" && f.length <= 200);
   try {
     return await findFormMatches(await createClient(), dialect.data, spellings);
+  } catch {
+    return null; // a warning only: the table retries, and never blocks entry over it
+  }
+}
+
+/** Existing entries with these Dzongkha words, for the "already exists" warning; null if the check failed. */
+export async function checkDzAction(dialectId: number, words: string[]): Promise<DzMatch[] | null> {
+  await requireUser();
+  const dialect = dialectIdSchema.safeParse(dialectId);
+  if (!dialect.success || !Array.isArray(words) || words.length > MAX_ROWS) return [];
+  const valid = words.filter((w): w is string => typeof w === "string" && w.length <= 200);
+  try {
+    return await findDzMatches(await createClient(), dialect.data, valid);
   } catch {
     return null; // a warning only: the table retries, and never blocks entry over it
   }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachAudio, prepareAudioUpload, removeAudio, signAudioUrls } from "@/lib/dal/audio";
-import { deleteEntry, findFormMatches, listMyEntries, submitEntries, updateEntry, updateEntryRow } from "@/lib/dal/entries";
+import { deleteEntry, findDzMatches, findFormMatches, listMyEntries, submitEntries, updateEntry, updateEntryRow } from "@/lib/dal/entries";
 import type { EntryRow } from "@/lib/entries/schemas";
 import { serviceClient, signedInUser, tshanglaId } from "./support";
 
@@ -82,6 +82,17 @@ describe("findFormMatches", () => {
     const matches = await findFormMatches(bob.client, dialectId, [`${form}\u0F0D `, "not tibetan"]);
     expect(matches).toEqual([expect.objectContaining({ form, en: "stone", status: "pending", isMine: false })]);
     expect(await findFormMatches(bob.client, dialectId, [])).toEqual([]);
+  });
+});
+
+describe("findDzMatches", () => {
+  it("finds another contributor's entry with the same Dzongkha word, under any spelling", async () => {
+    const dz = word();
+    const form = word();
+    await create(alice, { dz, form, en: "cloud" });
+    const matches = await findDzMatches(bob.client, dialectId, [`${dz}\u0F0D `, "not tibetan"]);
+    expect(matches).toEqual([expect.objectContaining({ dz, form, en: "cloud", status: "pending", isMine: false })]);
+    expect(await findDzMatches(bob.client, dialectId, [])).toEqual([]);
   });
 });
 

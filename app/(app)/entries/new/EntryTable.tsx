@@ -19,14 +19,14 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
 import { cx } from "@/lib/cx";
 import type { DialectDTO } from "@/lib/dal/dialects";
-import type { FormMatch, MyEntry } from "@/lib/dal/entries";
+import type { DzMatch, FormMatch, MyEntry } from "@/lib/dal/entries";
 import { MAX_IMPORT_BYTES } from "@/lib/docx/limits";
 import { normalizeDz } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import { entryRowSchema } from "@/lib/entries/schemas";
 import { isBlankRow, matchesEntrySearch, repeatedRows } from "@/lib/entries/table";
 import { t } from "@/messages";
-import { checkFormsAction, createEntriesAction, deleteEntryAction, updateEntryRowAction } from "../actions";
+import { checkDzAction, checkFormsAction, createEntriesAction, deleteEntryAction, updateEntryRowAction } from "../actions";
 
 const SAVE_DELAY_MS = 800;
 const CHECK_DELAY_MS = 400;
@@ -116,9 +116,16 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
 
   const visible = rows.filter((r) => r.dialectId === dialect.id);
   const filtered = visible.filter((row) => matchesEntrySearch(row, searchQuery));
-  const { matchesFor, forget } = useFormMatches(dialect.id, visible.map((r) => r.form));
+  const formMatches = useMatches(dialect.id, visible.map((r) => r.form), checkFormsAction, formNormOf);
+  const dzMatches = useMatches(dialect.id, visible.map((r) => r.dz), checkDzAction, dzNormOf);
   const drafts = visible.filter((r) => !r.formId);
-  const draftRepeats = new Map(repeatedRows(drafts).map((other, i) => [drafts[i].key, other !== null]));
+  const formRepeats = new Map(repeatedRows(drafts, "form").map((other, i) => [drafts[i].key, other !== null]));
+  const dzRepeats = new Map(repeatedRows(drafts, "dz").map((other, i) => [drafts[i].key, other !== null]));
+  /** Drop cached checks for rows whose entries just changed. */
+  const forget = (changed: Pick<Values, "dz" | "form">[]) => {
+    formMatches.forget(changed.map((v) => v.form));
+    dzMatches.forget(changed.map((v) => v.dz));
+  };
   const unsaved = rows.some((r) => r.saving || hasUnsaved(r));
   const columnLabel = (col: Column) => (col === "form" ? dialect.nameEn : t(`entries.table.${col}`));
 
@@ -176,7 +183,7 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
       else if (!outcome!.ok) failed(outcome!.fieldErrors);
       else patch(key, { saving: false, saved: values, formId: outcome!.formId, entryNo: outcome!.entryNo, status: "pending" });
     }
-    forget([row.saved?.form ?? "", values.form]);
+    forget(row.saved ? [row.saved, values] : [values]);
 
     // Typed on while saving: save the rest.
     const now = find(key);
@@ -279,7 +286,7 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
             patch(r.key, { saving: false, errors, showErrors: true });
           }
         });
-        forget(valid.map(({ r }) => r.form));
+        forget(valid.map(({ r }) => r));
       }
       const all = savedCount === imported.length;
       setMessage({
@@ -391,8 +398,11 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
               key={row.key}
               row={row}
               columnLabel={columnLabel}
-              matches={matchesFor(row.form).filter((m) => m.entryNo !== row.entryNo)}
-              repeated={draftRepeats.get(row.key) ?? false}
+              matches={{
+                form: formMatches.matchesFor(row.form).filter((m) => m.entryNo !== row.entryNo),
+                dz: dzMatches.matchesFor(row.dz).filter((m) => m.entryNo !== row.entryNo),
+              }}
+              repeated={{ form: formRepeats.get(row.key) ?? false, dz: dzRepeats.get(row.key) ?? false }}
               disabled={importing}
               onChange={change}
               onBlur={onRowBlur}
@@ -410,7 +420,7 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
             row={deleting}
             onDeleted={() => {
               setRows((list) => list.filter((r) => r.key !== deleting.key));
-              forget([deleting.form]);
+              forget([deleting]);
               setDeleting(null);
             }}
           />
@@ -439,8 +449,8 @@ function TableRow({
 }: {
   row: Row;
   columnLabel: (col: Column) => string;
-  matches: FormMatch[];
-  repeated: boolean;
+  matches: { form: FormMatch[]; dz: DzMatch[] };
+  repeated: { form: boolean; dz: boolean };
   disabled: boolean;
   onChange: (key: string, col: Column, value: string) => void;
   onBlur: (e: FocusEvent<HTMLTableRowElement>, key: string) => void;
@@ -482,7 +492,9 @@ function TableRow({
         {COLUMNS.map((col) => {
           const colErrors = errors?.[col];
           const errorId = colErrors?.length ? `${row.key}-${col}-error` : undefined;
-          const warnId = col === "form" && (matches.length || repeated) ? `${row.key}-form-warn` : undefined;
+          const colMatches = col === "form" || col === "dz" ? matches[col] : [];
+          const colRepeated = (col === "form" || col === "dz") && repeated[col];
+          const warnId = colMatches.length || colRepeated ? `${row.key}-${col}-warn` : undefined;
           const isDz = col === "dz" || col === "form";
           return (
             <td key={col} className={cx("p-1 max-sm:p-0", col === "en" || col === "note" ? "max-sm:col-span-1" : "max-sm:col-span-2")}>
@@ -524,18 +536,19 @@ function TableRow({
               )}
               {warnId && (
                 <div id={warnId} className="mt-1 flex flex-col gap-1">
-                  {matches.length > 0 && (
+                  {colMatches.length > 0 && (
                     <p className="rounded-md bg-warning-soft px-2 py-1 text-footnote text-warning">
                       <span className="font-semibold">{t("entries.table.exists")}</span>
-                      {matches.map((m) => (
+                      {colMatches.map((m) => (
                         <span key={m.entryNo} className="block">
-                          {t("entries.table.existsAs", { no: m.entryNo, dz: m.dz, en: m.en ? ` · ${m.en}` : "" })}
+                          {/* Show the other column: the Dzongkha of a spelling match, the spelling of a Dzongkha match. */}
+                          {t("entries.table.existsAs", { no: m.entryNo, word: col === "dz" ? m.form : m.dz, en: m.en ? ` · ${m.en}` : "" })}
                           {m.isMine && ` · ${t("entries.table.yours")}`}
                         </span>
                       ))}
                     </p>
                   )}
-                  {repeated && (
+                  {colRepeated && (
                     <p className="rounded-md bg-warning-soft px-2 py-1 text-footnote font-semibold text-warning">{t("entries.table.repeated")}</p>
                   )}
                 </div>
@@ -630,53 +643,62 @@ function DeleteEntry({ row, onDeleted }: { row: Row; onDeleted: () => void }) {
   );
 }
 
+const formNormOf = (m: FormMatch) => m.formNorm;
+const dzNormOf = (m: DzMatch) => m.dzNorm;
+
 /**
- * Existing entries for the Tshangla spellings in the table, fetched in the
- * background as rows change. Results are cached per spelling (including "no
- * match"), so each spelling is asked about once; forget() drops spellings
- * whose entries just changed. A failed check isn't cached: it is retried.
+ * Existing entries for the Tshangla spellings (or Dzongkha words) in the
+ * table, fetched in the background as rows change. Results are cached per
+ * normalized text (including "no match"), so each is asked about once;
+ * forget() drops texts whose entries just changed. A failed check isn't
+ * cached: it is retried. `check` and `normOf` must be stable references.
  */
-function useFormMatches(dialectId: number, forms: string[]) {
-  const [cache, setCache] = useState<{ dialectId: number; bySpelling: Map<string, FormMatch[]> }>({
+function useMatches<M>(
+  dialectId: number,
+  texts: string[],
+  check: (dialectId: number, texts: string[]) => Promise<M[] | null>,
+  normOf: (m: M) => string,
+) {
+  const [cache, setCache] = useState<{ dialectId: number; byText: Map<string, M[]> }>({
     dialectId,
-    bySpelling: new Map(),
+    byText: new Map(),
   });
-  const known = cache.dialectId === dialectId ? cache.bySpelling : new Map<string, FormMatch[]>();
-  const unknown = [...new Set(forms.map(normalizeDz))].filter((f) => f && isTibetanText(f) && !known.has(f)).sort();
+  const known = cache.dialectId === dialectId ? cache.byText : new Map<string, M[]>();
+  const unknown = [...new Set(texts.map(normalizeDz))].filter((f) => f && isTibetanText(f) && !known.has(f)).sort();
   const unknownKey = unknown.join("\n");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!unknownKey) return;
     let cancelled = false;
-    const spellings = unknownKey.split("\n");
+    const asked = unknownKey.split("\n");
     const timer = setTimeout(async () => {
-      const found = await checkFormsAction(dialectId, spellings).catch(() => null);
+      const found = await check(dialectId, asked).catch(() => null);
       if (cancelled) return;
       if (found === null) {
         setTimeout(() => !cancelled && setAttempt((n) => n + 1), CHECK_RETRY_MS);
         return;
       }
       setCache((prev) => {
-        const bySpelling = new Map(prev.dialectId === dialectId ? prev.bySpelling : []);
-        for (const s of spellings) bySpelling.set(s, []);
-        for (const m of found) bySpelling.set(m.formNorm, [...(bySpelling.get(m.formNorm) ?? []), m]);
-        return { dialectId, bySpelling };
+        const byText = new Map(prev.dialectId === dialectId ? prev.byText : []);
+        for (const s of asked) byText.set(s, []);
+        for (const m of found) byText.set(normOf(m), [...(byText.get(normOf(m)) ?? []), m]);
+        return { dialectId, byText };
       });
     }, CHECK_DELAY_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [unknownKey, dialectId, attempt]);
+  }, [unknownKey, dialectId, attempt, check, normOf]);
 
   return {
-    matchesFor: (form: string) => known.get(normalizeDz(form)) ?? [],
-    forget: (spellings: string[]) =>
+    matchesFor: (text: string) => known.get(normalizeDz(text)) ?? [],
+    forget: (changed: string[]) =>
       setCache((prev) => {
-        const bySpelling = new Map(prev.bySpelling);
-        for (const s of spellings) bySpelling.delete(normalizeDz(s));
-        return { ...prev, bySpelling };
+        const byText = new Map(prev.byText);
+        for (const s of changed) byText.delete(normalizeDz(s));
+        return { ...prev, byText };
       }),
   };
 }

@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(28);
+select plan(33);
 
 insert into public.dialects (code, name_en, name_dz) values ('brk', 'Brokpa', E'\u0F60\u0F56\u0FB2\u0F7C\u0F42\u0F0B\u0F54');
 create temp table ids (name text primary key, uid uuid);
@@ -113,6 +113,20 @@ select is((select count(*)::int from public.find_form_matches(pg_temp.dialect('t
 select throws_ok($$ select * from public.find_form_matches(pg_temp.dialect('brk'), array[pg_temp.form()]) $$,
   '42501', null, 'cannot probe a dialect you can''t write');
 reset role;
+
+-- ---------- find_dz_matches ----------
+select pg_temp.login(pg_temp.uid('c2'));
+select is((select (entry_no, is_mine)::text from public.find_dz_matches(pg_temp.dialect('tsj'), array[pg_temp.dz() || E'\u0F0D']) limit 1),
+  ((pg_temp.got('a')).entry_no, false)::text,
+  'finds another contributor''s pending entry with the same Dzongkha (normalized), oldest first');
+select ok((select bool_and(dz_norm = public.normalize_dz(pg_temp.dz())) and count(*) between 1 and 3
+             from public.find_dz_matches(pg_temp.dialect('tsj'), array[pg_temp.dz() || E'\u0F0D'])),
+  'reports the normalized Dzongkha it matched, at most 3 per word');
+select is((select count(*)::int from public.find_dz_matches(pg_temp.dialect('tsj'), array[E'\u0F5A\u0F5A'])), 0, 'new Dzongkha: no match');
+select throws_ok($$ select * from public.find_dz_matches(pg_temp.dialect('brk'), array[pg_temp.dz()]) $$,
+  '42501', null, 'cannot probe Dzongkha in a dialect you can''t write');
+reset role;
+select ok(not has_function_privilege('anon', 'public.find_dz_matches(smallint, text[])', 'execute'), 'anon cannot call find_dz_matches');
 select pg_temp.login(pg_temp.uid('c'));
 select is((select is_mine from public.find_form_matches(pg_temp.dialect('tsj'), array[pg_temp.form()])), true, 'flags own entry');
 reset role;

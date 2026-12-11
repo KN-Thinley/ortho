@@ -16,6 +16,11 @@ describe("entry table rows", () => {
     const rows = [row({ form: KA }), row({ form: "x" }), row({ form: `${KA}${SHAD} ` }), row({}), row({})];
     expect(repeatedRows(rows)).toEqual([2, null, 0, null, null]);
   });
+
+  it("finds Dzongkha words repeated within the table", () => {
+    const rows = [row({ dz: KA, form: "a" }), row({ dz: `${KA}${SHAD}`, form: "b" }), row({ form: KA })];
+    expect(repeatedRows(rows, "dz")).toEqual([1, 0, null]);
+  });
 });
 
 

@@ -316,6 +316,18 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: undefined;
       };
+      find_dz_matches: {
+        Args: { p_dialect_id: number; p_words: string[] };
+        Returns: {
+          dz: string;
+          dz_norm: string;
+          en: string;
+          entry_no: number;
+          form: string;
+          is_mine: boolean;
+          status: Database["public"]["Enums"]["form_status"];
+        }[];
+      };
       find_form_matches: {
         Args: { p_dialect_id: number; p_forms: string[] };
         Returns: {

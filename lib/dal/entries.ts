@@ -26,6 +26,9 @@ export type FormMatch = {
   isMine: boolean;
 };
 
+/** An existing entry whose word has the same Dzongkha. Never says who submitted it. */
+export type DzMatch = Omit<FormMatch, "formNorm"> & { dzNorm: string };
+
 function entryFailure<T>(error: PgError): ActionResult<T> {
   switch (error?.code) {
     case "23505":
@@ -63,6 +66,23 @@ export async function findFormMatches(db: Db, dialectId: number, forms: string[]
   if (error) throw error;
   return data.map((m) => ({
     formNorm: m.form_norm,
+    entryNo: m.entry_no,
+    dz: m.dz,
+    en: m.en,
+    form: m.form,
+    status: m.status,
+    isMine: m.is_mine,
+  }));
+}
+
+/** Existing entries in this dialect whose word has any of these Dzongkha words (normalized). */
+export async function findDzMatches(db: Db, dialectId: number, words: string[]): Promise<DzMatch[]> {
+  const normalized = [...new Set(words.map(normalizeDz))].filter(isTibetanText);
+  if (!normalized.length) return [];
+  const { data, error } = await db.rpc("find_dz_matches", { p_dialect_id: dialectId, p_words: normalized });
+  if (error) throw error;
+  return data.map((m) => ({
+    dzNorm: m.dz_norm,
     entryNo: m.entry_no,
     dz: m.dz,
     en: m.en,

@@ -5,14 +5,14 @@ type Values = { dz: string; form: string; en: string; note: string };
 
 export const isBlankRow = (r: Values) => !r.dz.trim() && !r.form.trim() && !r.en.trim() && !r.note.trim();
 
-/** For each row, the index of another row with the same Tshangla spelling, or null. */
-export function repeatedRows(rows: Pick<Values, "form">[]): (number | null)[] {
-  const byForm = new Map<string, number[]>();
+/** For each row, the index of another row with the same Tshangla spelling (or Dzongkha, with col "dz"), or null. */
+export function repeatedRows<C extends "form" | "dz" = "form">(rows: Pick<Values, C>[], col: C = "form" as C): (number | null)[] {
+  const byText = new Map<string, number[]>();
   rows.forEach((r, i) => {
-    const key = normalizeDz(r.form);
-    if (key) byForm.set(key, [...(byForm.get(key) ?? []), i]);
+    const key = normalizeDz(r[col]);
+    if (key) byText.set(key, [...(byText.get(key) ?? []), i]);
   });
-  return rows.map((r, i) => (byForm.get(normalizeDz(r.form)) ?? []).find((j) => j !== i) ?? null);
+  return rows.map((r, i) => (byText.get(normalizeDz(r[col])) ?? []).find((j) => j !== i) ?? null);
 }
 
 /** Search the loaded words using the same normalization as stored spellings. */
