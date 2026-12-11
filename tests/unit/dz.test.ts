@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isTibetanText } from "@/lib/dz/validate";
-import { normalizeDz, normalizeEn } from "@/lib/dz/normalize";
+import { dzTerms, enTerms, normalizeDz, normalizeEn } from "@/lib/dz/normalize";
 
 const KA = "ཀ"; // ཀ
 const TSHEG = "་"; // ་
@@ -83,5 +83,23 @@ describe("normalizeEn", () => {
   });
   it("applies NFC", () => {
     expect(normalizeEn("Café")).toBe("café");
+  });
+});
+
+describe("terms", () => {
+  const KHA = String.fromCodePoint(0x0f41);
+  const GA = String.fromCodePoint(0x0f42);
+  const NYIS_SHAD = String.fromCodePoint(0x0f0e);
+
+  it("splits a Dzongkha cell into normalized words on , ; / | and shad marks", () => {
+    expect(dzTerms(`${KA}${TSHEG}${KHA}${SHAD} ${GA}${TSHEG}`)).toEqual([`${KA}${TSHEG}${KHA}`, GA]);
+    expect(dzTerms(`${KA}, ${KHA} / ${GA}${NYIS_SHAD}${KA}`)).toEqual([KA, KHA, GA]);
+    expect(dzTerms(`${KA}${SHAD}`)).toEqual([KA]);
+    expect(dzTerms(" , ")).toEqual([]);
+  });
+
+  it("splits an English cell into normalized words and phrases", () => {
+    expect(enTerms("Water, liquid;  RIVER water / water")).toEqual(["water", "liquid", "river water"]);
+    expect(enTerms("")).toEqual([]);
   });
 });

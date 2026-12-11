@@ -105,6 +105,16 @@ describe("findEnMatches", () => {
     expect(matches).toEqual([expect.objectContaining({ dz, en, status: "pending", isMine: false })]);
     expect(await findEnMatches(bob.client, dialectId, ["", "  "])).toEqual([]);
   });
+
+  it("matches on any single word when cells hold several", async () => {
+    const tag = Math.random().toString(36).slice(2, 8);
+    const dz = word();
+    await create(alice, { dz, en: `lake ${tag}, pond ${tag}` });
+    const matches = await findEnMatches(bob.client, dialectId, [`POND ${tag} / sea`]);
+    expect(matches).toEqual([expect.objectContaining({ dz, enNorm: `pond ${tag}` })]);
+    const other = word();
+    expect(await findDzMatches(bob.client, dialectId, [`${other}\u0F0D ${dz}`])).toEqual([expect.objectContaining({ dz, dzNorm: dz })]);
+  });
 });
 
 describe("updateEntryRow", () => {

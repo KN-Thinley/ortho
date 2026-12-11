@@ -21,7 +21,7 @@ import { cx } from "@/lib/cx";
 import type { DialectDTO } from "@/lib/dal/dialects";
 import type { DzMatch, EnMatch, FormMatch, MyEntry } from "@/lib/dal/entries";
 import { MAX_IMPORT_BYTES } from "@/lib/docx/limits";
-import { normalizeDz, normalizeEn } from "@/lib/dz/normalize";
+import { dzTerms, enTerms } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import { entryRowSchema } from "@/lib/entries/schemas";
 import { isBlankRow, matchesEntrySearch, repeatedRows } from "@/lib/entries/table";
@@ -116,9 +116,9 @@ export function EntryTable({ dialects, entries }: { dialects: DialectDTO[]; entr
 
   const visible = rows.filter((r) => r.dialectId === dialect.id);
   const filtered = visible.filter((row) => matchesEntrySearch(row, searchQuery));
-  const formMatches = useMatches(dialect.id, visible.map((r) => r.form), checkFormsAction, formNormOf, TIBETAN);
-  const dzMatches = useMatches(dialect.id, visible.map((r) => r.dz), checkDzAction, dzNormOf, TIBETAN);
-  const enMatches = useMatches(dialect.id, visible.map((r) => r.en), checkEnAction, enNormOf, ENGLISH);
+  const formMatches = useMatches(dialect.id, visible.map((r) => r.form), checkFormsAction, formNormOf, TIBETAN, entryNoOf);
+  const dzMatches = useMatches(dialect.id, visible.map((r) => r.dz), checkDzAction, dzNormOf, TIBETAN, entryNoOf);
+  const enMatches = useMatches(dialect.id, visible.map((r) => r.en), checkEnAction, enNormOf, ENGLISH, entryNoOf);
   const drafts = visible.filter((r) => !r.formId);
   const formRepeats = new Map(repeatedRows(drafts, "form").map((other, i) => [drafts[i].key, other !== null]));
   const dzRepeats = new Map(repeatedRows(drafts, "dz").map((other, i) => [drafts[i].key, other !== null]));
@@ -653,8 +653,9 @@ function DeleteEntry({ row, onDeleted }: { row: Row; onDeleted: () => void }) {
 const formNormOf = (m: FormMatch) => m.formNorm;
 const dzNormOf = (m: DzMatch) => m.dzNorm;
 const enNormOf = (m: EnMatch) => m.enNorm;
-const TIBETAN = { normalize: normalizeDz, accept: isTibetanText };
-const ENGLISH = { normalize: normalizeEn, accept: Boolean };
+const entryNoOf = (m: { entryNo: number }) => m.entryNo;
+const TIBETAN = { terms: dzTerms, accept: isTibetanText };
+const ENGLISH = { terms: enTerms, accept: Boolean };
 
 /** One matching entry, showing the columns other than the one that matched. */
 function existsLine(col: Column, m: Omit<FormMatch, "formNorm">): string {
@@ -664,24 +665,26 @@ function existsLine(col: Column, m: Omit<FormMatch, "formNorm">): string {
 
 /**
  * Existing entries for the Tshangla spellings (or Dzongkha / English) in the
- * table, fetched in the background as rows change. Results are cached per
- * normalized text (including "no match"), so each is asked about once;
+ * table, fetched in the background as rows change. A cell may hold several
+ * words; each is checked on its own. Results are cached per normalized word
+ * (including "no match"), so each is asked about once;
  * forget() drops texts whose entries just changed. A failed check isn't
- * cached: it is retried. `check`, `normOf` and `text` must be stable references.
+ * cached: it is retried. `check`, `normOf`, `text` and `entryNoOf` must be stable references.
  */
 function useMatches<M>(
   dialectId: number,
   texts: string[],
   check: (dialectId: number, texts: string[]) => Promise<M[] | null>,
   normOf: (m: M) => string,
-  text: { normalize: (s: string) => string; accept: (s: string) => boolean },
+  text: { terms: (s: string) => string[]; accept: (s: string) => boolean },
+  entryNoOf: (m: M) => number,
 ) {
   const [cache, setCache] = useState<{ dialectId: number; byText: Map<string, M[]> }>({
     dialectId,
     byText: new Map(),
   });
   const known = cache.dialectId === dialectId ? cache.byText : new Map<string, M[]>();
-  const unknown = [...new Set(texts.map(text.normalize))].filter((f) => f && text.accept(f) && !known.has(f)).sort();
+  const unknown = [...new Set(texts.flatMap(text.terms))].filter((f) => text.accept(f) && !known.has(f)).sort();
   const unknownKey = unknown.join("\n");
   const [attempt, setAttempt] = useState(0);
 
@@ -710,11 +713,15 @@ function useMatches<M>(
   }, [unknownKey, dialectId, attempt, check, normOf]);
 
   return {
-    matchesFor: (value: string) => known.get(text.normalize(value)) ?? [],
+    /** Entries sharing any word of the cell, each once. */
+    matchesFor: (value: string) => {
+      const seen = new Set<number>();
+      return text.terms(value).flatMap((term) => (known.get(term) ?? []).filter((m) => !seen.has(entryNoOf(m)) && seen.add(entryNoOf(m))));
+    },
     forget: (changed: string[]) =>
       setCache((prev) => {
         const byText = new Map(prev.byText);
-        for (const s of changed) byText.delete(text.normalize(s));
+        for (const s of changed) for (const term of text.terms(s)) byText.delete(term);
         return { ...prev, byText };
       }),
   };

@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(37);
+select plan(41);
 
 insert into public.dialects (code, name_en, name_dz) values ('brk', 'Brokpa', E'\u0F60\u0F56\u0FB2\u0F7C\u0F42\u0F0B\u0F54');
 create temp table ids (name text primary key, uid uuid);
@@ -139,6 +139,19 @@ select throws_ok($$ select * from public.find_en_matches(pg_temp.dialect('brk'),
   '42501', null, 'cannot probe English in a dialect you can''t write');
 reset role;
 select ok(not has_function_privilege('anon', 'public.find_en_matches(smallint, text[])', 'execute'), 'anon cannot call find_en_matches');
+
+-- ---------- several words in one cell ----------
+select is(public.dz_terms(E'\u0F40\u0F0B\u0F41\u0F0D \u0F42\u0F0B, \u0F40\u0F0B\u0F41'),
+  array[E'\u0F40\u0F0B\u0F41', E'\u0F42'], 'dz_terms splits on shad and commas, normalizes, drops repeats');
+select is(public.en_terms(' Water, liquid;  RIVER water / water '), array['liquid', 'river water', 'water'],
+  'en_terms splits on , ; / and normalizes each piece');
+select pg_temp.login(pg_temp.uid('c2'));
+select ok(exists (select 1 from public.find_en_matches(pg_temp.dialect('tsj'), array['fire / water']) where en_norm = 'water'),
+  'one matching English word among several is enough');
+select ok(exists (select 1 from public.find_dz_matches(pg_temp.dialect('tsj'), array[E'\u0F5A\u0F5A\u0F0D ' || pg_temp.dz()])
+                   where dz_norm = public.normalize_dz(pg_temp.dz())),
+  'one matching Dzongkha word among several is enough');
+reset role;
 select pg_temp.login(pg_temp.uid('c'));
 select is((select is_mine from public.find_form_matches(pg_temp.dialect('tsj'), array[pg_temp.form()])), true, 'flags own entry');
 reset role;

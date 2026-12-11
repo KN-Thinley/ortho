@@ -26,6 +26,12 @@ describe("entry table rows", () => {
     const rows = [row({ en: "Water" }), row({ en: " water  " }), row({ en: "milk" }), row({})];
     expect(repeatedRows(rows, "en")).toEqual([1, 0, null, null]);
   });
+
+  it("counts a row as repeated when any one of its words is in another row", () => {
+    const KHA = String.fromCodePoint(0x0f41);
+    expect(repeatedRows([row({ en: "water, liquid" }), row({ en: "Liquid" }), row({ en: "fire" })], "en")).toEqual([1, 0, null]);
+    expect(repeatedRows([row({ dz: `${KA}${SHAD} ${KHA}` }), row({ dz: KHA }), row({ dz: KA })], "dz")).toEqual([2, 0, 0]);
+  });
 });
 
 

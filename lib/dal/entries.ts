@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { removeObject } from "@/lib/dal/audio";
-import { normalizeDz, normalizeEn } from "@/lib/dz/normalize";
+import { dzTerms, enTerms } from "@/lib/dz/normalize";
 import { isTibetanText } from "@/lib/dz/validate";
 import type { EntryRow, PartOfSpeech, UpdateEntryInput } from "@/lib/entries/schemas";
 import type { Database } from "@/lib/supabase/database.types";
@@ -61,9 +61,9 @@ export async function submitEntries(db: Db, dialectId: number, rows: EntryRow[])
   return ok(outcomes);
 }
 
-/** Existing entries in this dialect with any of these spellings (normalized). */
+/** Existing entries in this dialect sharing any word of these spellings (normalized, see dzTerms). */
 export async function findFormMatches(db: Db, dialectId: number, forms: string[]): Promise<FormMatch[]> {
-  const spellings = [...new Set(forms.map(normalizeDz))].filter(isTibetanText);
+  const spellings = [...new Set(forms.flatMap(dzTerms))].filter(isTibetanText);
   if (!spellings.length) return [];
   const { data, error } = await db.rpc("find_form_matches", { p_dialect_id: dialectId, p_forms: spellings });
   if (error) throw error;
@@ -78,9 +78,9 @@ export async function findFormMatches(db: Db, dialectId: number, forms: string[]
   }));
 }
 
-/** Existing entries in this dialect whose word has any of these Dzongkha words (normalized). */
+/** Existing entries in this dialect whose Dzongkha shares any word with these (normalized, see dzTerms). */
 export async function findDzMatches(db: Db, dialectId: number, words: string[]): Promise<DzMatch[]> {
-  const normalized = [...new Set(words.map(normalizeDz))].filter(isTibetanText);
+  const normalized = [...new Set(words.flatMap(dzTerms))].filter(isTibetanText);
   if (!normalized.length) return [];
   const { data, error } = await db.rpc("find_dz_matches", { p_dialect_id: dialectId, p_words: normalized });
   if (error) throw error;
@@ -95,9 +95,9 @@ export async function findDzMatches(db: Db, dialectId: number, words: string[]):
   }));
 }
 
-/** Existing entries in this dialect whose word has any of these English texts (normalized). */
+/** Existing entries in this dialect whose English shares any word with these (normalized, see enTerms). */
 export async function findEnMatches(db: Db, dialectId: number, texts: string[]): Promise<EnMatch[]> {
-  const normalized = [...new Set(texts.map(normalizeEn))].filter(Boolean);
+  const normalized = [...new Set(texts.flatMap(enTerms))];
   if (!normalized.length) return [];
   const { data, error } = await db.rpc("find_en_matches", { p_dialect_id: dialectId, p_texts: normalized });
   if (error) throw error;
